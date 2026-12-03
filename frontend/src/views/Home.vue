@@ -100,6 +100,7 @@ import {
   ServerOutline,
   GridOutline,
   DocumentTextOutline,
+  BookOutline,
   PersonOutline,
   ChevronUpOutline,
   ChevronDownOutline,
@@ -128,6 +129,7 @@ const iconMap = {
   '/admin/recharge':  markRaw(CashOutline),
   '/admin/logs':      markRaw(DocumentTextOutline),
   '/profile':         markRaw(PersonOutline),
+  '/docs':            markRaw(BookOutline),
 }
 
 function getIcon(path) {
@@ -185,18 +187,22 @@ function firstNavigable(list) {
   return null
 }
 
-if (!user.value) {
-  fetchUser().then(() => {
-    menus.value?.forEach(m => {
-      if (m.children && m.children.length) {
-        expandedGroups[m.id] = true
-      }
-    })
-    const first = firstNavigable(menus.value)
-    if (first && router.currentRoute.value.path === '/home') {
-      router.replace(first)
+function initMenusAndRedirect() {
+  menus.value?.forEach(m => {
+    if (m.children && m.children.length) {
+      expandedGroups[m.id] = true
     }
-  }).catch(() => router.replace('/login'))
+  })
+  const first = firstNavigable(menus.value)
+  if (first && router.currentRoute.value.path === '/home') {
+    router.replace(first)
+  }
+}
+
+if (!user.value) {
+  fetchUser().then(initMenusAndRedirect).catch(() => router.replace('/login'))
+} else {
+  initMenusAndRedirect()
 }
 </script>
 
