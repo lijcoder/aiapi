@@ -48,6 +48,8 @@ INSERT OR IGNORE INTO menus (id, parent_id, name, path, sort_order) VALUES
   (10, 0, '充值记录',     '/admin/recharge',  10);
 INSERT OR IGNORE INTO menus (id, parent_id, name, path, sort_order) VALUES
   (11, 0, '个人设置',     '/profile',          11);
+INSERT OR IGNORE INTO menus (id, parent_id, name, path, sort_order) VALUES
+  (12, 0, '接口文档',     '/docs',             12);
 
 -- 存量库升级（种子是 INSERT OR IGNORE，改名与删除不会自动生效，升级后需手工执行一次）：
 --   UPDATE menus SET name='模型管理' WHERE id=8;   -- 原「模型定价」
@@ -57,10 +59,10 @@ INSERT OR IGNORE INTO menus (id, parent_id, name, path, sort_order) VALUES
 -- 分配菜单给角色
 -- admin 角色（id=1）→ 全部菜单
 INSERT OR IGNORE INTO role_menus (role_id, menu_id) VALUES
-  (1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (1, 6), (1, 7), (1, 8), (1, 9), (1, 10), (1, 11);
+  (1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (1, 6), (1, 7), (1, 8), (1, 9), (1, 10), (1, 11), (1, 12);
 -- user 角色（id=2）→ 自助菜单
 INSERT OR IGNORE INTO role_menus (role_id, menu_id) VALUES
-  (2, 1), (2, 2), (2, 3), (2, 4), (2, 11);
+  (2, 1), (2, 2), (2, 3), (2, 4), (2, 11), (2, 12);
 
 -- 建管理员账号并分配角色（password 用 bcrypt 生成，替换 <bcrypt-hash>）
 -- INSERT INTO users (name, account, password, unlimited, enabled) VALUES ('管理员', 'admin', '<bcrypt-hash>', 1, 1);
