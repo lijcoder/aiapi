@@ -1,9 +1,11 @@
 package framework
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,6 +15,7 @@ import (
 	"github.com/labstack/echo/v4"
 	_ "github.com/mattn/go-sqlite3"
 
+	"github.com/lijcoder/aiapi/parser"
 	"github.com/lijcoder/aiapi/store"
 )
 
@@ -57,6 +60,12 @@ func setupEchoTest(t *testing.T) *echo.Echo {
 		response_body TEXT DEFAULT '', model TEXT DEFAULT '', input_tokens INTEGER DEFAULT 0,
 		output_tokens INTEGER DEFAULT 0, total_tokens INTEGER DEFAULT 0, error TEXT DEFAULT '',
 		first_token_ms INTEGER DEFAULT 0, latency_ms INTEGER DEFAULT 0, created_at DATETIME DEFAULT (datetime('now', 'localtime'))
+	)`)
+	db.MustExec(`CREATE TABLE providers (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL,
+		config TEXT NOT NULL DEFAULT '{}', enabled INTEGER DEFAULT 1,
+		created_at DATETIME DEFAULT (datetime('now', 'localtime')),
+		updated_at DATETIME DEFAULT (datetime('now', 'localtime'))
 	)`)
 	sum := sha256.Sum256([]byte("sk-test"))
 	db.MustExec(`INSERT INTO users (name, account, password, unlimited) VALUES ('t', 't', 'x', 1)`)
@@ -168,5 +177,89 @@ func TestRouteModelsEndpointFallback(t *testing.T) {
 	}
 	if cnt != 1 {
 		t.Fatalf("expect 1 request log from forward pipeline, got %d", cnt)
+	}
+}
+
+func TestRouteVideoGenerationAndStatus(t *testing.T) {
+	var gotMethod, gotPath, gotQuery, gotBody, gotAuth string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.Method
+		gotPath = r.URL.Path
+		gotQuery = r.URL.RawQuery
+		gotAuth = r.Header.Get("Authorization")
+		b, _ := io.ReadAll(r.Body)
+		gotBody = string(b)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"code":0,"data":{"id":"task-123","status":"processing"}}`))
+	}))
+	defer upstream.Close()
+
+	e := setupEchoTest(t)
+	cfgJSON, _ := json.Marshal(map[string]any{
+		"domain": upstream.URL,
+		"headers": map[string][]string{
+			"Authorization": {"Bearer upstream-key"},
+			"Content-Type":  {"application/json"},
+		},
+	})
+	if _, err := store.C().Query(`INSERT INTO providers (type, config, enabled) VALUES ('kling', :cfg, 1)`, map[string]any{"cfg": string(cfgJSON)}).Exec(); err != nil {
+		t.Fatalf("insert provider: %v", err)
+	}
+	pricingCfg := `{"version":1,"default_price":{"input_cache_hit":0,"input_cache_miss":0,"output":0},"rules":[]}`
+	if _, err := store.C().Query(`INSERT INTO models (provider, model, provider_model, pricing_config) VALUES ('kling', 'kling-4.0', 'kling-v4-upstream', :pricing)`, map[string]any{"pricing": pricingCfg}).Exec(); err != nil {
+		t.Fatalf("insert model: %v", err)
+	}
+
+	// 1. 视频生成：校验模型、改写 provider_model、透传上游并写 request_logs（format=video-generation）
+	req := httptest.NewRequest(http.MethodPost, "/proxy/kling/video/generation/omni-video/kling-4.0", bytes.NewBufferString(`{"model":"kling-4.0","prompt":"cat"}`))
+	req.Header.Set("Authorization", "Bearer sk-test")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("video generation status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if gotMethod != http.MethodPost || gotPath != "/omni-video/kling-4.0" || gotAuth != "Bearer upstream-key" {
+		t.Fatalf("upstream got method=%s path=%s auth=%s", gotMethod, gotPath, gotAuth)
+	}
+	if !strings.Contains(gotBody, `"model":"kling-v4-upstream"`) {
+		t.Fatalf("expected rewritten model in upstream body, got %s", gotBody)
+	}
+
+	// 2. 视频生成缺少模型：被 AuthModel 拦截为 404
+	req = httptest.NewRequest(http.MethodPost, "/proxy/kling/video/generation/omni-video/kling-4.0", bytes.NewBufferString(`{"prompt":"cat"}`))
+	req.Header.Set("Authorization", "Bearer sk-test")
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("missing model expect 404, got %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 3. 状态查询：无 body / 无 model 也放行，query 参数原样透传
+	gotMethod, gotPath, gotQuery, gotBody = "", "", "", ""
+	req = httptest.NewRequest(http.MethodGet, "/proxy/kling/video/status/omni-video/query?id=task-123", nil)
+	req.Header.Set("Authorization", "Bearer sk-test")
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("video status code = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if gotMethod != http.MethodGet || gotPath != "/omni-video/query" || gotQuery != "id=task-123" {
+		t.Fatalf("upstream status got method=%s path=%s query=%s", gotMethod, gotPath, gotQuery)
+	}
+
+	// 4. 状态查询无 Key：401
+	rec = serve(e, http.MethodGet, "/proxy/kling/video/status/omni-video/query?id=task-123", "")
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("video status without key expect 401, got %d", rec.Code)
+	}
+
+	// 5. 四次请求均写入 request_logs，且 format 均为 video-generation
+	var cnt int
+	if err := store.C().Query(`SELECT COUNT(*) FROM request_logs WHERE format = :fmt`, map[string]any{"fmt": parser.FormatVideoGeneration}).Get(&cnt); err != nil {
+		t.Fatalf("count video logs: %v", err)
+	}
+	if cnt != 4 {
+		t.Fatalf("expect 4 video request logs, got %d", cnt)
 	}
 }
