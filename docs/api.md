@@ -3,7 +3,7 @@
 > `/manager` 下的全部接口。认证与权限模型见 [`security.md`](security.md)，接口开发规范见 [`../manager/AGENTS.md`](../manager/AGENTS.md)。
 > 面向使用者的快速上手在 [`../README.md`](../README.md)。
 >
-> 本文件是目录型参考：**接口表与 `manager/router/router.go` 双向校验**（`arch_test.go` 的 `TestAPIDocCoversAllRoutes`）——
+> 本文件是目录型参考：**接口表与 `manager/router/router.go` 双向校验**（`gate_arch_test.go` 的 `TestGateAPIDocCoversAllRoutes`）——
 > 新增或改名路由后忘了同步这里会直接测试失败，所以它不设字节预算，只管跟着接口走。
 
 ## 约定
@@ -28,7 +28,6 @@
 |------|------|
 | `POST /manager/logout` | 登出（需登录态，不需接口授权） |
 | `POST /manager/self` | 当前用户信息 + 菜单树 + 权限列表 |
-| `POST /manager/recharge/self` | 给自己充值。body `{amount, remark}`（`userId` 由服务端注入） |
 | `POST /manager/recharge/records/self` | 自己的充值流水（分页） |
 | `POST /manager/models` | 可用模型列表（分页，body `{provider, model}` 模糊搜索；不含上游模型名） |
 | `POST /manager/apikeys/list/self` | 自己的 API Key 列表（分页） |
@@ -54,7 +53,7 @@
 |------|------|
 | `POST /manager/users/list` | 用户列表（分页，body `{keyword}` 按姓名/账号搜索） |
 | `POST /manager/users/get` | 用户详情。body `{id}` |
-| `POST /manager/users/create` | 创建用户。body `{name, account, password, budget, unlimited}` |
+| `POST /manager/users/create` | 创建用户。body `{name, account, password, budget, unlimited, role_ids}`（`role_ids` 可选，为空则建出无角色用户；含不存在的角色 id 时返回「角色不存在」，且不创建用户） |
 | `POST /manager/users/update` | 编辑用户（账号不可改）。body `{id, name, budget, unlimited}` |
 | `POST /manager/users/toggle` | 启停用户。body `{id}` |
 | `POST /manager/users/reset-password` | 重置密码。body `{id, password}` |

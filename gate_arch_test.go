@@ -1,11 +1,27 @@
+// 门禁文件（不是行为测试）：断言**仓库自身**的结构与一致性，不验证生产代码的行为。
+//
+//   - 依赖方向：各层的 import 约束（store/parser/service/handler）
+//   - 响应写入：proxy handler 不得直接写响应
+//   - 权限种子：/self 路由与 sql/init-data.sql 双向一致
+//   - 接口文档：docs/api.md 的接口表与 manager/router 双向一致
+//   - 预提交门禁：.githooks/pre-commit 存在、可执行且仍调用 make check
+//
+// 运行方式：`make gate`（只跑门禁，等价 go test -run '^TestGate' ./...）。
+// 它同时留在 `go test ./...` 里——本仓库没有 CI，默认测试（谁跑都全跑）加上
+// `make hooks` 启用的 pre-commit 钩子（默认提交路径自动跑）是门禁不会被绕过的两道保证。
+//
+// 约定：门禁文件以 gate_ 开头、测试函数以 TestGate 开头；其余 *_test.go 是行为测试。
+
 package main
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -51,8 +67,8 @@ var bannedImports = []bannedImport{
 	},
 }
 
-// TestPackageDependencies 断言各层的 import 方向。
-func TestPackageDependencies(t *testing.T) {
+// TestGatePackageDependencies 断言各层的 import 方向。
+func TestGatePackageDependencies(t *testing.T) {
 	for _, rule := range bannedImports {
 		rule := rule
 		t.Run(rule.dir, func(t *testing.T) {
@@ -77,9 +93,9 @@ func TestPackageDependencies(t *testing.T) {
 	}
 }
 
-// TestProxyHandlerDoesNotWriteResponse 断言 proxy handler 不直接写响应。
+// TestGateProxyHandlerDoesNotWriteResponse 断言 proxy handler 不直接写响应。
 // 失败时只允许设置 ctx.Err / ctx.Code，由 Pipeline 统一输出（AGENTS.md RED-03）。
-func TestProxyHandlerDoesNotWriteResponse(t *testing.T) {
+func TestGateProxyHandlerDoesNotWriteResponse(t *testing.T) {
 	for _, file := range goFilesIn(t, "proxy/handler") {
 		if strings.HasSuffix(file, "_test.go") {
 			continue
@@ -96,13 +112,13 @@ func TestProxyHandlerDoesNotWriteResponse(t *testing.T) {
 	}
 }
 
-// TestRoutesHavePermissionSeed 断言后台路由与权限种子一致：
+// TestGateRoutesHavePermissionSeed 断言后台路由与权限种子一致：
 //   - 所有 /self 路由必须在 sql/init-data.sql 里授予 user 角色，否则普通用户调用直接 403
 //   - 种子里出现的路径必须是已注册路由，避免改名后留下死权限
 //
 // 覆盖范围说明：非 /self 但面向普通用户的路由（如 /manager/models）不在本规则的推导范围内，
-// 新增这类路由时需人工在 init-data.sql 授权，见 docs/howto 与 manager/AGENTS.md 的收尾清单。
-func TestRoutesHavePermissionSeed(t *testing.T) {
+// 新增这类路由时需人工在 init-data.sql 授权，见 manager/AGENTS.md 的「新增接口收尾清单」。
+func TestGateRoutesHavePermissionSeed(t *testing.T) {
 	routerSrc, err := os.ReadFile("manager/router/router.go")
 	if err != nil {
 		t.Fatalf("读取 router 失败: %v", err)
@@ -112,7 +128,10 @@ func TestRoutesHavePermissionSeed(t *testing.T) {
 		t.Fatalf("读取权限种子失败: %v", err)
 	}
 
-	routes := registeredRoutes(string(routerSrc))
+	routes, err := registeredRoutes(string(routerSrc))
+	if err != nil {
+		t.Fatalf("解析 router 失败: %v", err)
+	}
 	seeded := seededPermissions(string(seedSrc))
 	if len(routes) == 0 || len(seeded) == 0 {
 		t.Fatalf("解析结果为空（routes=%d seeded=%d），规则失效", len(routes), len(seeded))
@@ -133,34 +152,62 @@ func TestRoutesHavePermissionSeed(t *testing.T) {
 	}
 }
 
-// registeredRoutes 从 router 源码里提取 g.POST("...") 的路径，返回带 /manager 前缀的集合。
-func registeredRoutes(src string) map[string]bool {
+// docRoutePattern 匹配 docs/api.md 接口表里的行内代码写法：`POST /manager/xxx`。
+var docRoutePattern = regexp.MustCompile("`POST (/manager/[^`]+)`")
+
+// httpVerbNames 是路由注册用的方法名（echo 风格）。
+var httpVerbNames = map[string]bool{
+	"GET": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true, "HEAD": true, "OPTIONS": true, "Any": true,
+}
+
+// registeredRoutes 解析 router 源码里注册的路由，返回带 /manager 前缀的路径集合。
+//
+// 用 AST 而不是字符串匹配：注释里的调用、换行、空格都不影响结果——字符串匹配会把
+// "注释掉的一行"当成真实路由，门禁于是静默失效。解析辅助函数本身有单测（repoparse_test.go）。
+func registeredRoutes(src string) (map[string]bool, error) {
+	f, err := parser.ParseFile(token.NewFileSet(), "router.go", src, 0)
+	if err != nil {
+		return nil, err
+	}
 	out := map[string]bool{}
-	for _, line := range strings.Split(src, "\n") {
-		line = strings.TrimSpace(line)
-		idx := strings.Index(line, `g.POST("`)
-		if idx < 0 {
-			continue
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
 		}
-		rest := line[idx+len(`g.POST("`):]
-		end := strings.Index(rest, `"`)
-		if end < 0 {
-			continue
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || !httpVerbNames[sel.Sel.Name] || len(call.Args) == 0 {
+			return true
 		}
-		out["/manager"+rest[:end]] = true
+		lit, ok := call.Args[0].(*ast.BasicLit)
+		if !ok || lit.Kind != token.STRING {
+			return true
+		}
+		path, err := strconv.Unquote(lit.Value)
+		if err != nil {
+			return true
+		}
+		out["/manager"+path] = true
+		return true
+	})
+	return out, nil
+}
+
+// documentedRoutes 解析 docs/api.md 接口表里的路径（`POST /manager/xxx` 形式的行内代码）。
+func documentedRoutes(src string) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range docRoutePattern.FindAllStringSubmatch(src, -1) {
+		out[m[1]] = true
 	}
 	return out
 }
 
-// docRoutePattern 匹配 docs/api.md 接口表里的行内代码写法：`POST /manager/xxx`。
-var docRoutePattern = regexp.MustCompile("`POST (/manager/[^`]+)`")
-
-// TestAPIDocCoversAllRoutes 断言 docs/api.md 的接口表与 manager/router 的路由集合**双向一致**：
+// TestGateAPIDocCoversAllRoutes 断言 docs/api.md 的接口表与 manager/router 的路由集合**双向一致**：
 // 漏写的新接口、改名后没跟着改的旧路径都会在这里失败。
 //
 // docs/api.md 是目录型文档（长度随接口数增长），所以它不设字节预算，靠这条一致性门禁兜底——
 // 目录型文档真正的风险是"腐化"，不是"啰嗦"。
-func TestAPIDocCoversAllRoutes(t *testing.T) {
+func TestGateAPIDocCoversAllRoutes(t *testing.T) {
 	routerSrc, err := os.ReadFile("manager/router/router.go")
 	if err != nil {
 		t.Fatalf("读取 router 失败: %v", err)
@@ -170,11 +217,11 @@ func TestAPIDocCoversAllRoutes(t *testing.T) {
 		t.Fatalf("读取 docs/api.md 失败: %v", err)
 	}
 
-	routes := registeredRoutes(string(routerSrc))
-	documented := map[string]bool{}
-	for _, m := range docRoutePattern.FindAllStringSubmatch(string(docSrc), -1) {
-		documented[m[1]] = true
+	routes, err := registeredRoutes(string(routerSrc))
+	if err != nil {
+		t.Fatalf("解析 router 失败: %v", err)
 	}
+	documented := documentedRoutes(string(docSrc))
 	if len(routes) == 0 || len(documented) == 0 {
 		t.Fatalf("解析结果为空（routes=%d documented=%d），门禁失效", len(routes), len(documented))
 	}
@@ -210,6 +257,44 @@ func seededPermissions(src string) map[string]bool {
 		}
 	}
 	return out
+}
+
+// TestGateGitHooksIsWired 断言预提交门禁仍挂在默认提交路径上（AGENTS.md RED-01）。
+//
+// 仓库没有 CI，`go test` 里的门禁只有"有人跑"才生效；`.githooks/pre-commit` +
+// `core.hooksPath` 是唯一不依赖自觉的触发点。本门禁防止它被删除、被去掉可执行位
+// （git 会静默跳过）、被改成空操作，或安装路径与钩子目录脱钩：
+//   - `.githooks/pre-commit` 存在、可执行、仍调用 `make check`
+//   - `Makefile` 的 hooks 目标把 core.hooksPath 指向 `.githooks`
+//
+// 覆盖边界：本门禁只看仓库内的接线，**不看本机是否执行过 `make hooks`**——core.hooksPath
+// 存在本地 .git/config（不入库），判它会让全新 clone 与将来的 CI 误报。本地未启用时
+// `make check` 末尾会提示。
+func TestGateGitHooksIsWired(t *testing.T) {
+	const hookPath = ".githooks/pre-commit"
+
+	info, err := os.Stat(hookPath)
+	if err != nil {
+		t.Fatalf("%s 不存在：预提交门禁被删除或改名（AGENTS.md RED-01）", hookPath)
+	}
+	if info.Mode().Perm()&0o111 == 0 {
+		t.Errorf("%s 没有可执行位（mode %v）：git 会静默跳过它，门禁等于没装", hookPath, info.Mode().Perm())
+	}
+	src, err := os.ReadFile(hookPath)
+	if err != nil {
+		t.Fatalf("读取 %s 失败: %v", hookPath, err)
+	}
+	if !strings.Contains(string(src), "make check") {
+		t.Errorf("%s 不再调用 make check（只留注释也算）：钩子被架空，提交时什么都不会拦", hookPath)
+	}
+
+	mk, err := os.ReadFile("Makefile")
+	if err != nil {
+		t.Fatalf("读取 Makefile 失败: %v", err)
+	}
+	if !strings.Contains(string(mk), "core.hooksPath .githooks") {
+		t.Errorf("Makefile 的 hooks 目标必须执行 `git config core.hooksPath .githooks`；路径与钩子目录脱钩时，改了钩子也不会生效")
+	}
 }
 
 // goFilesIn 返回目录下（含子目录）的所有 .go 文件。

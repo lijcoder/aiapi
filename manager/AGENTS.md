@@ -40,7 +40,7 @@ func Xxx(ctx context.Context, req *XxxReq) (*XxxResp, *base.BizError)
 - 列表查询统一 `/list` 后缀（`/users/list`、`/providers/list`、`/models/list`、`/recharge/records/list`）。
 - 普通用户自助接口用 `/self` 后缀，超管接口不加 `/self`。
 - 存量反例（新接口不要照抄）：`/manager/models`（用户模型列表）、`/manager/apikeys/list/self`（`list` 成了中缀）、`/manager/recharge/records`（自助流水无 `/self`）。
-- self / admin 合并模式：同一业务的自助版与超管版**合并为一个通用函数**，self 入口只设 `req.UserID = cur.ID` 后委托（参考 `RechargeSelf` → `Recharge`）。现状只有 recharge 按此落地，`apikey` 仍是两份近似实现，属待收敛项。
+- self / admin 合并模式：同一业务的自助版与超管版**合并为一个通用函数**，self 入口只设 `req.UserID = cur.ID` 后委托（参考 `RechargeRecordsSelf` → `RechargeRecords`）。现状只有充值流水按此落地，`apikey` 仍是两份近似实现，属待收敛项。
 
 ## 分页
 
@@ -65,5 +65,5 @@ return &base.PageResult[T]{Items: items, Total: pc.Total, Page: pc.Page, PageSiz
 - [ ] 失败路径（非法参数、越权、资源不存在）有单测
 - [ ] `README.md` 接口说明与 `CHANGELOG.md` 同步
 
-> 权限种子有门禁兜底：`arch_test.go` 的 `TestRoutesHavePermissionSeed` 校验所有 `/self` 路由都已授权、且种子里没有已删除路由的死权限。
+> 权限种子有门禁兜底：`gate_arch_test.go` 的 `TestGateRoutesHavePermissionSeed` 校验所有 `/self` 路由都已授权、且种子里没有已删除路由的死权限。
 > **覆盖边界**：非 `/self` 但面向普通用户的路由（如 `/manager/models`）推导不出来，必须人工判断。历史事故见 [`../docs/postmortem/2026-09-24-user-role-permission-seed-gap.md`](../docs/postmortem/2026-09-24-user-role-permission-seed-gap.md)。

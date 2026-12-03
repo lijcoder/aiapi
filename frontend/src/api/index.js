@@ -112,10 +112,6 @@ export function self() {
   return request('/self')
 }
 
-export function rechargeSelf(amount, remark) {
-  return request('/recharge/self', { amount, remark })
-}
-
 export function rechargeAdmin(userId, amount, remark) {
   return request('/recharge', { userId, amount, remark })
 }
@@ -206,8 +202,8 @@ export function getUser(id) {
   return request('/users/get', { id })
 }
 
-export function createUser(name, account, password, budget, unlimited) {
-  return request('/users/create', { name, account, password, budget, unlimited })
+export function createUser(name, account, password, budget, unlimited, roleIds) {
+  return request('/users/create', { name, account, password, budget, unlimited, role_ids: roleIds || [] })
 }
 
 export function updateUser(id, name, budget, unlimited) {
