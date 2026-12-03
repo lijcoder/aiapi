@@ -9,6 +9,7 @@ import (
 
 	"github.com/labstack/echo/v4"
 
+	"github.com/lijcoder/aiapi/parser"
 	"github.com/lijcoder/aiapi/proxy"
 	"github.com/lijcoder/aiapi/proxy/types"
 )
@@ -40,9 +41,13 @@ func (w *echoResponseWrite) Write(body []byte) (int, error) {
 // Register 在已建好的 /proxy group 上注册代理路由。
 //   - GET /:provider/:format/v1/models：模型列表元数据端点（具体路由，静态段优先于通配符 *），
 //     非 GET 的同路径请求不匹配此路由，落回通配路由按转发请求处理
+//   - ANY /:provider/video/generation/*：视频生成（鉴权 + 模型/余额校验 + 改写 + 转发 + 日志）
+//   - ANY /:provider/video/status/*：视频任务状态查询（鉴权 + 转发 + 日志，不校验模型与余额）
 //   - ANY /:provider/:format/*：转发请求，透传到上游 Provider
 func Register(g *echo.Group) {
 	g.GET("/:provider/:format/v1/models", modelsProcess)
+	g.Any("/:provider/video/generation/*", videoGenerationProcess)
+	g.Any("/:provider/video/status/*", videoStatusProcess)
 	g.Any("/:provider/:format/*", directProcess)
 }
 
@@ -62,6 +67,24 @@ func modelsProcess(c echo.Context) error {
 	// 具体路由无通配参数，路径即 v1/models（供日志记录）
 	req.Path = "v1/models"
 	return proxy.HandleModels(req)
+}
+
+func videoGenerationProcess(c echo.Context) error {
+	req, err := buildProxyRequest(c)
+	if err != nil {
+		return err
+	}
+	req.Format = parser.FormatVideoGeneration
+	return proxy.HandleVideoGeneration(req)
+}
+
+func videoStatusProcess(c echo.Context) error {
+	req, err := buildProxyRequest(c)
+	if err != nil {
+		return err
+	}
+	req.Format = parser.FormatVideoGeneration
+	return proxy.HandleVideoStatus(req)
 }
 
 // buildProxyRequest 从 echo 上下文提取代理请求参数

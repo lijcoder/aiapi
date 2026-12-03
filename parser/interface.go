@@ -9,6 +9,8 @@ const (
 	FormatAnthropic = "anthropic"
 	// FormatResponses OpenAI Responses API 协议格式
 	FormatResponses = "openai-responses"
+	// FormatVideoGeneration 视频生成任务协议格式（异步创建/查询，无 token 用量）
+	FormatVideoGeneration = "video-generation"
 )
 
 // HeaderAuthorization 标准鉴权头，多数协议用它传 Bearer token。
@@ -74,9 +76,10 @@ func FormatModelList(p Parser, items []ModelItem) ([]byte, error) {
 
 // 无状态 Parser，包级单例
 var (
-	OpenAI    Parser = &OpenAIParser{}
-	Anthropic Parser = &AnthropicParser{}
-	Responses Parser = &ResponsesParser{}
+	OpenAI          Parser = &OpenAIParser{}
+	Anthropic       Parser = &AnthropicParser{}
+	Responses       Parser = &ResponsesParser{}
+	VideoGeneration Parser = &VideoGenerationParser{}
 	// Gemini  Parser = &GeminiParser{}     // TODO
 )
 
@@ -91,6 +94,8 @@ func GetParser(format string) Parser {
 		return Anthropic
 	case FormatResponses:
 		return Responses
+	case FormatVideoGeneration:
+		return VideoGeneration
 	default:
 		return nil
 	}

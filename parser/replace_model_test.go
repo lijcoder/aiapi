@@ -10,7 +10,7 @@ import (
 	"github.com/lijcoder/aiapi/parser/util"
 )
 
-// modelParsers 覆盖全部已实现协议的模型名改写（三者模型名都在请求体顶层）
+// modelParsers 覆盖全部已实现协议的模型名改写（模型名都在请求体顶层）
 var modelParsers = []struct {
 	name string
 	p    Parser
@@ -18,6 +18,7 @@ var modelParsers = []struct {
 	{"openai", OpenAI},
 	{"anthropic", Anthropic},
 	{"responses", Responses},
+	{"video-generation", VideoGeneration},
 }
 
 // TestReplaceModel_RewritesTopLevelModel 改写后顶层 model 生效，其余字段原样保留

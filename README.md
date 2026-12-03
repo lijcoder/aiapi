@@ -40,6 +40,7 @@
 | `openai` | OpenAI Chat Completions 兼容格式 | `Authorization: Bearer <key>` | 由 URL 通配段决定，如 `v1/chat/completions` |
 | `anthropic` | Anthropic Messages 格式 | `x-api-key: <key>`（也接受 `Authorization`） | 如 `v1/messages` |
 | `openai-responses` | OpenAI Responses API 格式 | `Authorization: Bearer <key>` | 如 `v1/responses` |
+| `video-generation` | 通用视频生成任务格式（经 `/proxy/:provider/video/generation/*` 与 `/proxy/:provider/video/status/*` 路由进入，无 token 用量/计费） | `Authorization: Bearer <key>` | 由 URL 通配段决定 |
 | `gemini` | **未实现**：解析器返回 `nil`，请求最终以 401 `missing api key` 失败 | — | — |
 
 > 分层、边界、事务与并发语义见 [`docs/architecture.md`](docs/architecture.md)；领域词见 [`docs/glossary.md`](docs/glossary.md)；接入新协议见 [`parser/AGENTS.md`](parser/AGENTS.md)。
@@ -127,6 +128,8 @@ curl http://localhost:8888/proxy/<provider>/openai/v1/chat/completions \
 ```
 ANY /proxy/:provider/:format/*
 GET /proxy/:provider/:format/v1/models
+ANY /proxy/:provider/video/generation/*
+ANY /proxy/:provider/video/status/*
 ```
 
 - `:provider`：Provider 的 `type`（管理台配置的唯一标识，如 `openai`）
