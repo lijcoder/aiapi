@@ -14,6 +14,7 @@ import (
 	"github.com/lijcoder/aiapi/framework"
 	aiapiLog "github.com/lijcoder/aiapi/log"
 	"github.com/lijcoder/aiapi/manager/base"
+	"github.com/lijcoder/aiapi/scheduler"
 	"github.com/lijcoder/aiapi/store"
 	"github.com/lijcoder/aiapi/store/driver"
 	"gopkg.in/natefinch/lumberjack.v2"
@@ -28,6 +29,8 @@ func main() {
 	}
 	initStore()
 	defer store.Close()
+	stopScheduler := scheduler.StartDefault()
+	defer stopScheduler()
 
 	slog.Info("server starting",
 		"port", constant.PORT,

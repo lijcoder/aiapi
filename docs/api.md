@@ -81,6 +81,8 @@
 | `POST /manager/usage/stats` | 全局用量统计。body `{mode, start_date, end_date, user_id?, api_key_id?, model?, provider?, group_by?}` |
 | `POST /manager/usage/filters` | 全局筛选选项（含用户列表） |
 | `POST /manager/dashboard` | 仪表盘：汇总指标（用户数/Key 数/今日请求/今日费用）+ 近 7 天费用趋势 |
+| `POST /manager/settings/list` | 系统配置列表（按 ID 升序返回全部 KV 配置项） |
+| `POST /manager/settings/update` | 更新系统配置值（本地缓存由定时任务按周期同步）。body `{key, value}` |
 | `POST /manager/logs` | 最近 100 行应用日志（从文件尾倒序） |
 
 `admin` 角色只需一条 `role_permission('API', '*', '*')` 即可访问全部超管接口。

@@ -337,3 +337,14 @@ export function fetchLogs() {
 export function dashboardOverview() {
   return request('/dashboard')
 }
+
+// ===== 超管：系统配置 =====
+
+export function listSystemSettings() {
+  return request('/settings/list')
+}
+
+export function updateSystemSetting(key, value) {
+  return request('/settings/update', { key, value })
+}
+

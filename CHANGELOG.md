@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+- **新增通用系统设置中心与 `request_logs` 写入开关（Schema v2）**：
+  - 数据库新增通用 KV 配置表 `system_settings`（`skey` / `svalue` / `value_type` / `description` / `updated_at`，避免 MySQL 保留字 `key`；持久层 `store/setting.go` 全部采用通用标准 SQL），`constant.SchemaVersion` 升级至 `2`；新增增量迁移文件 `sql/migrations/v2-system-settings.sql` 并在 `sql/migrations/README.md` 登记；`sql/init-data.sql` 增加默认配置 `request_log_enabled`（默认 `false`）、`cache_sync_keys`（默认 `["request_log_enabled"]`）以及超管菜单「系统设置」（`/admin/settings`）。
+  - 常量、配置 CRUD、本地缓存与定时任务分层解耦：配置 Key 与值类型常量集中于 `constant/setting.go`；`service/setting.go`（`SettingService`）专注系统配置持久化 CRUD 与校验；新增 `service/local_cache.go`（`LocalCacheService`）统一管理进程内本地缓存，并由 `service/local_cache_setting.go`（`LocalCacheSettingService`）专门负责系统配置缓存的重刷与通用按类型读取（`Get`/`GetString`/`GetBool`/`GetInt`/`GetInt64`/`Clear`/`Refresh`）；新增 `scheduler/` 独立管理周期性定时任务（每 1 分钟调用 `LocalCacheSettingService.Refresh()`），在 `main.go` 随服务生命周期启停；管理台修改配置后不立即刷新本地缓存，统一由定时任务按周期同步。
+  - 代理链路 `proxy/handler/log.go` 在写 `request_logs` 前通过通用方法 `service.NewLocalCacheSettingService().GetBool(constant.SettingKeyRequestLogEnabled, false)` 读取开关（默认关闭），开启后写入 `request_logs`（管理端原有查询不受影响）。
+  - 新增超管接口 `POST /manager/settings/list`、`POST /manager/settings/update`（按 `value_type` 校验参数）及前端「系统设置」页面 `frontend/src/views/admin/Settings.vue`（`bool` 渲染为开关，`cache_sync_keys` 渲染为多选下拉框，其它类型按文本框/数字/JSON 渲染）。
+
 - **新增公开的代理接口文档页（`/docs`）**：文档内容独立维护在 `frontend/src/docs/api-docs.md`（不引用仓库内部 `docs/` 文档），采用类 MDX 方案——零依赖解析器 `frontend/src/utils/mdx.js` 将 Markdown 与 Vue 组件标签（`<ApiCall>`、`<Tabs>`/`<Tab>`、`<Tip>` 及围栏代码块自动映射为 `<CodeBlock>`）解析为节点树，由 `frontend/src/components/docs/DocRenderer.vue` 与 `frontend/src/views/ApiDocs.vue` 渲染为真实 Naive UI 组件并生成左侧目录；区分「大语言模型调用」（OpenAI Chat / Anthropic Messages / OpenAI Responses 与可用模型列表）和「视频生成调用」（创建任务与查询状态）两类代理接口。路由 `/docs` 在前端路由守卫中免登录放行；同步在 `sql/init-data.sql` 增加「接口文档」菜单（`id=12`）并授权给 `admin` / `user` 角色（`Home.vue` 补充侧栏图标，并修复已登录状态下从公开页返回 `/` 时 `/home` 未重定向到首个菜单的问题）。存量库重跑 `sql/init-data.sql`（幂等）即可在侧栏显示入口。
 
 - **新增视频生成任务代理支持**：面向异步任务型视频生成接口（如可灵 Kling），新增通用协议 `video-generation`（`parser/video_generation.go` 的 `VideoGenerationParser`，`Authorization: Bearer` 鉴权、顶层 `model` 解析与 `provider_model` 改写，不解析 token 用量）及两条独立路由与链路——`ANY /proxy/:provider/video/generation/*`（`proxy.HandleVideoGeneration`：鉴权、模型/白名单与余额校验、模型改写、透传转发与请求日志，跳过 `ParseUsage`/`Record`）和 `ANY /proxy/:provider/video/status/*`（`proxy.HandleVideoStatus`：仅 API Key 鉴权、Provider 配置加载、透传转发与请求日志，跳过模型校验、余额校验与模型改写）。不改动现有 `AuthModel` 与 LLM 转发链路，无 schema 变更，**存量库无需迁移**。
