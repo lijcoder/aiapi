@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS schema_meta (
     version    INTEGER NOT NULL,
     applied_at DATETIME NOT NULL
 );
+-- 版本行必须幂等写入：存量库允许重跑本文件（store/gate_schema_test.go 的
+-- TestGateSchemaDDLIsIdempotent 会连续执行两次），不要简化成普通 INSERT，否则第二次报 UNIQUE。
 INSERT INTO schema_meta (id, version, applied_at)
 SELECT 1, 2, datetime('now', 'localtime')
 WHERE NOT EXISTS (SELECT 1 FROM schema_meta WHERE id = 1);
