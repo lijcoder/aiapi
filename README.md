@@ -260,6 +260,7 @@ curl -X POST http://localhost:8888/manager/providers/create \
 - **单实例部署**：使用本地 SQLite，多实例无法共享数据；TOTP 失败计数存在进程内存中（会话本身落库）
 - **登录接口无限流**：密码错误无锁定与速率限制，公网部署建议在反代层做限流与封禁
 - **请求/响应体全量入库**：`request_logs` 保存完整 body 且该表无索引，暂无截断与脱敏开关，注意隐私合规与表体积
+- **请求体上限 20 MB**：单个请求 body 超过 20,000,000 字节直接返回 413 `{"message":"Request Entity Too Large"}`，被拦的请求不进入代理链路、不写请求日志；body 还须在 10 秒内传完（服务端读超时），超大请求请拆分
 - **余额并发可透支**：先放行后扣费，高并发下余额可能变为负值
 - **Gemini 协议未实现**：`format=gemini` 的请求会被拒绝（表现为 401 `missing api key`）
 - **模型的上限与模态字段不参与校验**：`max_context_tokens`、`max_completion_tokens`、`supports_*` 目前只用于配置与展示

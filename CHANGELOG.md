@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+- **请求体上限由 10 MB 提升到 20 MB**：全局中间件 `BodyLimit` 由 `"10M"` 改为 `"20M"`（`framework/echo.go`），`/proxy` 与 `/manager` 的所有路由单请求 body 上限从 10,000,000 字节提升到 20,000,000 字节。单位仍按 echo 依赖的十进制解析（`20M` = 20 MB ≈ 19.07 MiB；写成 `20MiB` 才是 20×1024²），边界判定是 `>`，恰好 20,000,000 字节仍放行。被拦截的请求不进 Pipeline，响应仍是 echo 默认的 `413 {"message":"Request Entity Too Large"}`，不写 `request_logs`、不产生应用错误日志；代理入口以 `io.ReadAll` 一次性读入 body，该上限同时是单请求内存峰值的量级上界，继续调高需评估并发内存（`http.Server.ReadTimeout` 10s 未变，body 仍须在 10 秒内传完）。`docs/architecture.md` 的运行时不变量表与 `README.md`「已知限制」已同步。
+
 - **新增通用系统设置中心与 `request_logs` 写入开关（Schema v2）**：
   - 数据库新增通用 KV 配置表 `system_settings`（`skey` / `svalue` / `value_type` / `description` / `updated_at`，避免 MySQL 保留字 `key`；持久层 `store/setting.go` 全部采用通用标准 SQL），`constant.SchemaVersion` 升级至 `2`；新增增量迁移文件 `sql/migrations/v2-system-settings.sql` 并在 `sql/migrations/README.md` 登记；`sql/init-data.sql` 增加默认配置 `request_log_enabled`（默认 `false`）、`cache_sync_keys`（默认 `["request_log_enabled"]`）以及超管菜单「系统设置」（`/admin/settings`）。
   - 常量、配置 CRUD、本地缓存与定时任务分层解耦：配置 Key 与值类型常量集中于 `constant/setting.go`；`service/setting.go`（`SettingService`）专注系统配置持久化 CRUD 与校验；新增 `service/local_cache.go`（`LocalCacheService`）统一管理进程内本地缓存，并由 `service/local_cache_setting.go`（`LocalCacheSettingService`）专门负责系统配置缓存的重刷与通用按类型读取（`Get`/`GetString`/`GetBool`/`GetInt`/`GetInt64`/`Clear`/`Refresh`）；新增 `scheduler/` 独立管理周期性定时任务（每 1 分钟调用 `LocalCacheSettingService.Refresh()`），在 `main.go` 随服务生命周期启停；管理台修改配置后不立即刷新本地缓存，统一由定时任务按周期同步。
