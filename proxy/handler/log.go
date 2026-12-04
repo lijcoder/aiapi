@@ -5,14 +5,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lijcoder/aiapi/constant"
 	"github.com/lijcoder/aiapi/log"
 	"github.com/lijcoder/aiapi/proxy/types"
+	"github.com/lijcoder/aiapi/service"
 	"github.com/lijcoder/aiapi/store"
 	"github.com/lijcoder/aiapi/store/model"
 )
 
 // Log 保存 HTTP 请求日志（用于 AddFinally）
 func Log(ctx *types.Context) {
+	if !service.NewLocalCacheSettingService().GetBool(constant.SettingKeyRequestLogEnabled, false) {
+		return
+	}
 	var inTokens, outTokens, totalTokens int
 	if ctx.Usage != nil {
 		inTokens = ctx.Usage.InputTokens

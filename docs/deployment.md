@@ -95,6 +95,7 @@ sqlite3 ~/.aiapi/db/aiapi.db "DELETE FROM schema_meta; INSERT INTO schema_meta (
 | `users` / `roles` / `user_roles` / `role_permission` | 用户、角色、接口级权限 |
 | `menus` / `role_menus` | 菜单与角色菜单 |
 | `user_sessions` | refresh token 会话（仅存哈希） |
+| `system_settings` | 通用系统配置（KV 存储，如 `request_log_enabled`、`cache_sync_keys`） |
 | `schema_meta` | 数据库结构版本（单行） |
 
 完整 DDL 见 [`../sql/sqlite.sql`](../sql/sqlite.sql)，种子数据见 [`../sql/init-data.sql`](../sql/init-data.sql)。

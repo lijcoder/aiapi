@@ -200,3 +200,13 @@ type ApiKeyModelAccess struct {
 	ModelID   int64     `db:"model_id" json:"model_id"`
 	CreatedAt time.Time `db:"created_at" json:"created_at"`
 }
+
+// SystemSetting 系统通用配置
+type SystemSetting struct {
+	ID          int64     `db:"id" json:"id"`
+	Key         string    `db:"skey" json:"key"`
+	Value       string    `db:"svalue" json:"value"`
+	ValueType   string    `db:"value_type" json:"value_type"`
+	Description string    `db:"description" json:"description"`
+	UpdatedAt   time.Time `db:"updated_at" json:"updated_at"`
+}

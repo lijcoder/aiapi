@@ -102,6 +102,7 @@ import {
   DocumentTextOutline,
   BookOutline,
   PersonOutline,
+  SettingsOutline,
   ChevronUpOutline,
   ChevronDownOutline,
   ChevronBackOutline,
@@ -128,6 +129,7 @@ const iconMap = {
   '/admin/usage':     markRaw(AnalyticsOutline),
   '/admin/recharge':  markRaw(CashOutline),
   '/admin/logs':      markRaw(DocumentTextOutline),
+  '/admin/settings':  markRaw(SettingsOutline),
   '/profile':         markRaw(PersonOutline),
   '/docs':            markRaw(BookOutline),
 }

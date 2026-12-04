@@ -21,14 +21,23 @@
 -- 刻意不用 SQLite 专有的 PRAGMA user_version：本项目要兼容 MySQL / PostgreSQL，
 -- 元数据表是三者的公共做法，Go 侧用同一条 SELECT 读取。
 CREATE TABLE IF NOT EXISTS schema_meta (
-    id         INTEGER PRIMARY KEY,   -- 固定 1，保证单行
-    version    INTEGER NOT NULL,      -- schema 版本号，与 constant.SchemaVersion 对应
+    id         INTEGER PRIMARY KEY,
+    version    INTEGER NOT NULL,
     applied_at DATETIME NOT NULL
 );
--- 幂等写入版本行（重复执行整个 DDL 不会报错）
 INSERT INTO schema_meta (id, version, applied_at)
-SELECT 1, 1, datetime('now', 'localtime')
+SELECT 1, 2, datetime('now', 'localtime')
 WHERE NOT EXISTS (SELECT 1 FROM schema_meta WHERE id = 1);
+
+CREATE TABLE IF NOT EXISTS system_settings (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    skey        TEXT NOT NULL,
+    svalue      TEXT NOT NULL DEFAULT '',
+    value_type  TEXT NOT NULL DEFAULT 'string',
+    description TEXT NOT NULL DEFAULT '',
+    updated_at  DATETIME DEFAULT (datetime('now', 'localtime'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_system_settings_skey ON system_settings(skey);
 
 CREATE TABLE IF NOT EXISTS providers (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,

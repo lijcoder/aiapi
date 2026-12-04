@@ -47,7 +47,7 @@ func LogFilePath() string {
 // 改动 schema 时必须同步：
 //   - sql/sqlite.sql 里 schema_meta 的版本行（store 包测试会校验两者一致）
 //   - sql/migrations/ 下新增增量迁移文件，并在 sql/migrations/README.md 登记
-const SchemaVersion = 1
+const SchemaVersion = 2
 
 // ===== 密钥基础设施（跨业务共享）=====
 //

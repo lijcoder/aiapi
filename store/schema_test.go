@@ -7,6 +7,7 @@ import (
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 
+	"github.com/lijcoder/aiapi/constant"
 	"github.com/lijcoder/aiapi/store/model"
 )
 
@@ -39,5 +40,14 @@ func TestSchemaModelsRoundTrip(t *testing.T) {
 	}
 	if stored.ID != m.ID || stored.ProviderModel != "gpt-4o-2024-08-06" {
 		t.Fatalf("stored = %+v", stored)
+	}
+
+	s := &model.SystemSetting{Key: constant.SettingKeyRequestLogEnabled, Value: "true", ValueType: "bool", Description: "test"}
+	if err := C().Setting().Create(s); err != nil {
+		t.Fatalf("create setting: %v", err)
+	}
+	gotSetting, err := C().Setting().Get(constant.SettingKeyRequestLogEnabled)
+	if err != nil || gotSetting == nil || gotSetting.Value != "true" {
+		t.Fatalf("get setting: %+v %v", gotSetting, err)
 	}
 }

@@ -15,7 +15,9 @@ import (
 	"github.com/labstack/echo/v4"
 	_ "github.com/mattn/go-sqlite3"
 
+	"github.com/lijcoder/aiapi/constant"
 	"github.com/lijcoder/aiapi/parser"
+	"github.com/lijcoder/aiapi/service"
 	"github.com/lijcoder/aiapi/store"
 )
 
@@ -74,6 +76,10 @@ func setupEchoTest(t *testing.T) *echo.Echo {
 	if err := store.Init(db); err != nil {
 		t.Fatalf("store init: %v", err)
 	}
+	service.NewLocalCacheService().Set(service.CacheNameSystemSettings, constant.SettingKeyRequestLogEnabled, "true")
+	t.Cleanup(func() {
+		service.NewLocalCacheSettingService().Clear()
+	})
 
 	e := echo.New()
 	EchoInit(e)

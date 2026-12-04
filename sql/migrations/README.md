@@ -13,6 +13,7 @@
 | 版本 | 对应变更 | 迁移方式 |
 |------|----------|----------|
 | **v1** | 当前基线：`sql/sqlite.sql` 的完整 schema（含 API Key 哈希化、模型分段计费、双 token 会话、2FA、`provider_model` 等全部现状） | 新建库直接执行 `sql/sqlite.sql`；未标记的历史库按下面「v0 → v1」逐项补齐后标记 v1 |
+| **v2** | 新增 `system_settings` 通用系统配置表 | 非破坏性：执行 [`v2-system-settings.sql`](v2-system-settings.sql)，重跑 `sql/init-data.sql` 写入默认配置与菜单，再将 `schema_meta` 标记为 2 |
 
 ## 升级流程
 
