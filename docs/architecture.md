@@ -192,7 +192,7 @@ constant / log：最底层，谁都可以依赖；它们不反向依赖任何业
 | `WriteTimeout` 保持 `0` | `main.go` | 它是"请求头读完 → 响应写完"的总死线，任何固定值都会切断长 SSE 流 |
 | 上游 client 不设 `Timeout`/`ResponseHeaderTimeout` | `proxy/handler/forward.go` | LLM 慢模型可能数分钟才吐第一个 token，固定死线会误杀健康长流；连接生命周期由请求 context 控制（客户端断开即取消）。只对建连/TLS 握手设超时 |
 | `ReadTimeout` 10s / `ReadHeaderTimeout` 2s / `IdleTimeout` 90s | `main.go` | 只约束读取阶段，不影响响应流 |
-| `BodyLimit` 20M | `framework/echo.go` | 全局请求体上限，加大需评估内存与转发行为 |
+| `BodyLimit` 30M | `framework/echo.go` | 全局请求体上限，加大需评估内存与转发行为 |
 | 应用不自动建库、不自动迁移 | `store/driver/sqlite.go` | DB 文件不存在直接报错；须先手工执行 `sql/sqlite.sql`（+ `sql/init-data.sql`） |
 | 客户端请求头不转发 | `proxy/handler/config.go` + `forward.go` | 上游请求头只取 `providers.config.headers`（含 `Content-Type`）；`config.domain` 不带尾斜杠，否则拼出 `//v1/...` |
 | 上游 3xx 不跟随 | `proxy/handler/forward.go` 的 `CheckRedirect` | 标准库只在跨域时剥离 `Authorization`/`Cookie` 等四个头，`x-api-key`、`api-key` 这类自定义凭证头会被转发给重定向目标。理由与代价见 [`decisions/2026-09-24-refuse-upstream-redirects.md`](decisions/2026-09-24-refuse-upstream-redirects.md) |

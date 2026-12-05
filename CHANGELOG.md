@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+- **请求体上限由 20 MB 提升到 30 MB**：全局中间件 `BodyLimit` 由 `"20M"` 改为 `"30M"`（`framework/echo.go`），`/proxy` 与 `/manager` 的所有路由单请求 body 上限从 20,000,000 字节提升到 30,000,000 字节（仍是十进制解析，`30M` = 30 MB ≈ 28.61 MiB；边界判定是 `>`，恰好 30,000,000 字节仍放行）。上一轮「10 MB → 20 MB」的调整见下一条。被拦截的请求不进 Pipeline，响应仍是 echo 默认的 `413 {"message":"Request Entity Too Large"}`，不写 `request_logs`、不产生应用错误日志；代理入口以 `io.ReadAll` 一次性读入 body，该上限同时是单请求内存峰值的量级上界，继续调高需评估并发内存（`http.Server.ReadTimeout` 10s 未变，body 仍须在 10 秒内传完）。`docs/architecture.md` 的运行时不变量表与 `README.md`「已知限制」已同步。
+
 - **请求体上限由 10 MB 提升到 20 MB**：全局中间件 `BodyLimit` 由 `"10M"` 改为 `"20M"`（`framework/echo.go`），`/proxy` 与 `/manager` 的所有路由单请求 body 上限从 10,000,000 字节提升到 20,000,000 字节。单位仍按 echo 依赖的十进制解析（`20M` = 20 MB ≈ 19.07 MiB；写成 `20MiB` 才是 20×1024²），边界判定是 `>`，恰好 20,000,000 字节仍放行。被拦截的请求不进 Pipeline，响应仍是 echo 默认的 `413 {"message":"Request Entity Too Large"}`，不写 `request_logs`、不产生应用错误日志；代理入口以 `io.ReadAll` 一次性读入 body，该上限同时是单请求内存峰值的量级上界，继续调高需评估并发内存（`http.Server.ReadTimeout` 10s 未变，body 仍须在 10 秒内传完）。`docs/architecture.md` 的运行时不变量表与 `README.md`「已知限制」已同步。
 
 - **新增通用系统设置中心与 `request_logs` 写入开关（Schema v2）**：
