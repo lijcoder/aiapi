@@ -10,7 +10,7 @@ import (
 
 func EchoInit(e *echo.Echo) {
 	e.Use(middleware.Recover())
-	e.Use(middleware.BodyLimit("20M"))
+	e.Use(middleware.BodyLimit("30M"))
 
 	// 反向代理 API
 	proxyGroup := e.Group("/proxy")
