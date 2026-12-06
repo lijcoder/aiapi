@@ -12,13 +12,14 @@
 | `anthropic` | ✅ | `x-api-key` → 回退 `Authorization` | 如 `v1/messages` |
 | `openai-responses` | ✅ | `Authorization: Bearer` | 如 `v1/responses` |
 | `video-generation` | ✅ | `Authorization: Bearer` | 经 `/video/{generation,status}/*` 透传，无 token 用量 |
+| `image-generation` | ✅ | `Authorization: Bearer` | 经 `/image/*` 透传，H3 有 token 用量 |
 | `gemini` | ❌ **未实现**（`GetParser` 返回 `nil`） | — | — |
 
 `gemini` 未实现的后果：`ctx.P == nil` → `ParseRequest` 不填任何字段 → 请求最终以 401 `missing api key` 失败。补齐它不只是加一个解析器：Gemini 的模型名在 **URL path** 而非请求体，`ReplaceModel` 需要 path 版本，handler 侧要支持改写 path。
 
 ## 新增协议
 
-1. 在 `parser/` 下新增解析器，实现 `Parser` 接口（`parser/interface.go`），并加编译期断言（现有三个解析器都有）。
+1. 在 `parser/` 下新增解析器，实现 `Parser` 接口（`parser/interface.go`），并加编译期断言。
 2. 在 `parser/interface.go` 注册，让 `GetParser` 返回它；未实现的 format 显式返回 `nil`，不要返回半成品。
 3. 模型名成对实现：`ParseModel`（提取，供鉴权/计价）与 `ReplaceModel`（替换为上游模型名，供转发）。请求体顶层的实现复用 `parser/util.ReplaceTopLevelModel`；模型名在别处的协议自行处理，并保证**无需改写时原样返回入参 body、字节零变动**。
 4. 用量解析分 `ParseUsage`（非流式）与 `ParseStreamUsage`（流式），都由本协议实现：流式用 `parser/util.EachSSEData` 取 SSE 的 data 载荷，事件结构、字段合并与 `total_tokens` 口径按本协议定义，**不引入跨协议事件结构**。

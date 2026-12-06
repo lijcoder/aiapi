@@ -15,6 +15,8 @@
 | `openai` | ✅ | Chat Completions |
 | `anthropic` | ✅ | Messages API |
 | `openai-responses` | ✅ | Responses API |
+| `video-generation` | ✅ | 视频生成任务（异步创建/查询，无 token 计费） |
+| `image-generation` | ✅ | 图片生成/编辑（H3 返回 token 用量；无 usage 不计费） |
 | `gemini` | ❌ **未实现** | `parser.GetParser` 返回 `nil`（`parser/interface.go`），请求无法处理；补齐还需解决"模型名在 URL path"的改写，不只是加一个解析器 |
 
 新增协议见 [`../parser/AGENTS.md`](../parser/AGENTS.md)。

@@ -24,7 +24,7 @@
 
 # 代理接口文档
 
-本网关提供统一的 AI 接口代理入口，分为**大语言模型调用**与**视频生成调用**两类接口。调用时将请求发送至网关地址，并携带本平台签发的 API Key 即可。
+本网关提供统一的 AI 接口代理入口，分为**大语言模型调用**、**视频生成调用**与**图片生成与编辑调用**三类接口。调用时将请求发送至网关地址，并携带本平台签发的 API Key 即可。
 
 ## 通用说明
 
@@ -146,7 +146,56 @@ curl {{ORIGIN}}/proxy/<provider>/video/status/v1/video/generations/{taskId} \
 
 ---
 
-## 三、常见错误状态码
+## 三、图片生成与编辑调用
+
+面向 MiniMax H3 图片接口。生成与编辑共用 `/proxy/:provider/image/*` 入口，`image/` 之后的路径由客户端按上游协议自行拼接，例如 `v1/images/generations`（文生图）、`v1/images/edits`（图片编辑）。仅支持 JSON 请求体。
+
+### 1. 文生图
+
+<ApiCall method="POST" path="/proxy/:provider/image/v1/images/generations" />
+
+```bash
+curl -X POST {{ORIGIN}}/proxy/<provider>/image/v1/images/generations \
+  -H "Authorization: Bearer <YOUR_API_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "<model>",
+    "prompt": "一只橘猫趴在窗台上晒太阳，午后暖光，胶片质感",
+    "size": "1024x1024",
+    "n": 1,
+    "response_format": "url"
+  }'
+```
+
+### 2. 图片编辑
+
+<ApiCall method="POST" path="/proxy/:provider/image/v1/images/edits" />
+
+```bash
+curl -X POST {{ORIGIN}}/proxy/<provider>/image/v1/images/edits \
+  -H "Authorization: Bearer <YOUR_API_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "<model>",
+    "prompt": "把图1里的猫换成图2里的柴犬，保持背景不变",
+    "images": [
+      {"image_url": "https://example.com/cat.jpg"},
+      {"image_url": "https://example.com/dog.png"}
+    ],
+    "n": 1,
+    "response_format": "url"
+  }'
+```
+
+<Tip type="warning" title="调用限制">
+  仅支持 JSON 请求体（不支持 OpenAI SDK 的 multipart 文件上传），参考图请用公网 URL、`mm_file://` 或 `data:` URI；单请求 body 上限 30 MB。图片生成耗时可能接近 600 秒，客户端超时请设置不低于 600 秒；接口非幂等，超时或重试会重复生成与计费，请关闭 SDK 自动重试。返回的图片 URL 约 24 小时有效，请及时下载保存。
+</Tip>
+
+<Tip type="info" title="计费">
+  按上游响应里的 token 用量计费（流式取 `completed` 事件）；响应没有用量时网关不记录、不计费。
+</Tip>
+
+## 四、常见错误状态码
 
 网关拦截请求时统一返回 `{"error": {"message": "..."}}`；已转发至上游的错误原样透传（上游失败不计费）。
 
