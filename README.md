@@ -6,7 +6,7 @@
 
 ## 功能特性
 
-- **多协议接入**：`openai`（Chat Completions）、`anthropic`（Messages）、`openai-responses`（Responses API），各自独立解析与用量口径
+- **多协议接入**：`openai`（Chat Completions）、`anthropic`（Messages）、`openai-responses`（Responses API）、`image-generation`（MiniMax 图片生成/编辑），各自独立解析与用量口径
 - **多上游路由**：URL 中指定 Provider，请求原样转发，响应（含 SSE）透明透传
 - **鉴权与额度**：管理台签发 API Key，支持 Key 级启停、额度、模型白名单与用户余额校验
 - **模型名解耦**：对用户可见的模型名与发往上游的模型名分离，同一上游模型可按不同定价映射成多个别名
@@ -41,6 +41,7 @@
 | `anthropic` | Anthropic Messages 格式 | `x-api-key: <key>`（也接受 `Authorization`） | 如 `v1/messages` |
 | `openai-responses` | OpenAI Responses API 格式 | `Authorization: Bearer <key>` | 如 `v1/responses` |
 | `video-generation` | 通用视频生成任务格式（经 `/proxy/:provider/video/generation/*` 与 `/proxy/:provider/video/status/*` 路由进入，无 token 用量/计费） | `Authorization: Bearer <key>` | 由 URL 通配段决定 |
+| `image-generation` | MiniMax 图片生成/编辑格式（经 `/proxy/:provider/image/*` 路由进入，按响应 token 用量计费） | `Authorization: Bearer <key>` | 由 URL 通配段决定，如 `v1/images/generations` |
 | `gemini` | **未实现**：解析器返回 `nil`，请求最终以 401 `missing api key` 失败 | — | — |
 
 > 分层、边界、事务与并发语义见 [`docs/architecture.md`](docs/architecture.md)；领域词见 [`docs/glossary.md`](docs/glossary.md)；接入新协议见 [`parser/AGENTS.md`](parser/AGENTS.md)。
@@ -130,6 +131,7 @@ ANY /proxy/:provider/:format/*
 GET /proxy/:provider/:format/v1/models
 ANY /proxy/:provider/video/generation/*
 ANY /proxy/:provider/video/status/*
+ANY /proxy/:provider/image/*
 ```
 
 - `:provider`：Provider 的 `type`（管理台配置的唯一标识，如 `openai`）
@@ -157,6 +159,11 @@ curl http://localhost:8888/proxy/anthropic/anthropic/v1/messages \
 curl http://localhost:8888/proxy/openai/openai-responses/v1/responses \
   -H "Authorization: Bearer <key>" -H "Content-Type: application/json" \
   -d '{"model":"gpt-4o","input":"hi","stream":false}'
+
+# 图片生成（MiniMax 协议；编辑把末段换成 v1/images/edits 并加 images 数组）
+curl http://localhost:8888/proxy/minimax/image/v1/images/generations \
+  -H "Authorization: Bearer <key>" -H "Content-Type: application/json" \
+  -d '{"model":"MiniMax-H3-Image","prompt":"a cat","n":1}'
 ```
 
 ### 流式（SSE）
@@ -261,6 +268,7 @@ curl -X POST http://localhost:8888/manager/providers/create \
 - **登录接口无限流**：密码错误无锁定与速率限制，公网部署建议在反代层做限流与封禁
 - **请求/响应体全量入库**：`request_logs` 保存完整 body 且该表无索引，暂无截断与脱敏开关，注意隐私合规与表体积
 - **请求体上限 30 MB**：单个请求 body 超过 30,000,000 字节直接返回 413 `{"message":"Request Entity Too Large"}`，被拦的请求不进入代理链路、不写请求日志；body 还须在 10 秒内传完（服务端读超时），超大请求请拆分
+- **图片接口限制**：仅支持 JSON 请求体（不支持 multipart 文件上传），参考图请用公网 URL；耗时可能接近 600 秒，客户端超时需相应放宽；MiniMax 图片接口非幂等，超时或重试会重复生成与计费
 - **余额并发可透支**：先放行后扣费，高并发下余额可能变为负值
 - **Gemini 协议未实现**：`format=gemini` 的请求会被拒绝（表现为 401 `missing api key`）
 - **模型的上限与模态字段不参与校验**：`max_context_tokens`、`max_completion_tokens`、`supports_*` 目前只用于配置与展示

@@ -8,7 +8,8 @@ import (
 	"github.com/lijcoder/aiapi/proxy/types"
 )
 
-// Handle 转发请求入口：转发到上游并透传响应（由框架层通配路由进入）
+// Handle 转发请求入口：转发到上游并透传响应
+// （由框架层通配路由与 /image/* 图片路由进入）
 func Handle(req types.ProxyRequest) error {
 	ctx := types.NewContext(req, parser.GetParser(req.Format))
 

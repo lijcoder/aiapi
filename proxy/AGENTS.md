@@ -11,12 +11,13 @@
 - 不可中断的收尾操作（如写日志）注册为 `AddFinally`。
 - handler 应能独立于 Echo 与真实数据库做单元测试。
 
-现有四条链路（`proxy/direct.go`）：
+现有五条链路（`proxy/direct.go`）：
 
 ```
 转发     ParseRequest → AuthKey → AuthModel → BudgetCheck → LoadConfig → RewriteModel → Forward → ParseUsage → Record  (+ Finally: Log)
 视频生成 ParseRequest → AuthKey → AuthModel → BudgetCheck → LoadConfig → RewriteModel → Forward  (+ Finally: Log)
 视频查询 ParseRequest → AuthKey → LoadConfig → Forward  (+ Finally: Log)
+图片     ParseRequest → AuthKey → AuthModel → BudgetCheck → LoadConfig → RewriteModel → Forward → ParseUsage → Record  (+ Finally: Log)
 元数据   ParseRequest → AuthKey → ListModels
 ```
 
@@ -30,7 +31,7 @@
 
 ## 路由与元数据端点
 
-- 入口区分靠**路由注册**，不在运行时按 path 判定：echo 静态段优先于通配符 `*`，`GET /:provider/:format/v1/models` → `proxy.HandleModels`，`ANY /:provider/video/generation/*` → `proxy.HandleVideoGeneration`，`ANY /:provider/video/status/*` → `proxy.HandleVideoStatus`，其余 → `proxy.Handle`。
+- 入口区分靠**路由注册**，不在运行时按 path 判定：echo 静态段优先于通配符 `*`，`GET /:provider/:format/v1/models` → `proxy.HandleModels`，`ANY /:provider/video/generation/*` → `proxy.HandleVideoGeneration`，`ANY /:provider/video/status/*` → `proxy.HandleVideoStatus`，`ANY /:provider/image/*` → 强制 `format=image-generation` 后走 `proxy.Handle`（生/编辑共用完整链路），其余 → `proxy.Handle`。
 - 元数据端点（不依赖上游）：组装自己的 Pipeline，**不挂 `Log`、不经 `Forward`、不计费、不写 `request_logs`**；具体路由没有通配参数，由 router 适配层补写 `req.Path` 供日志使用。
 - 错误日志打印收敛在共享的 `logErrors`，不要各写一份。
 

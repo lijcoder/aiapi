@@ -43,11 +43,13 @@ func (w *echoResponseWrite) Write(body []byte) (int, error) {
 //     非 GET 的同路径请求不匹配此路由，落回通配路由按转发请求处理
 //   - ANY /:provider/video/generation/*：视频生成（鉴权 + 模型/余额校验 + 改写 + 转发 + 日志）
 //   - ANY /:provider/video/status/*：视频任务状态查询（鉴权 + 转发 + 日志，不校验模型与余额）
+//   - ANY /:provider/image/*：图片生成与编辑（完整链路，含 token 用量与计费；具体端点由路径通配段决定）
 //   - ANY /:provider/:format/*：转发请求，透传到上游 Provider
 func Register(g *echo.Group) {
 	g.GET("/:provider/:format/v1/models", modelsProcess)
 	g.Any("/:provider/video/generation/*", videoGenerationProcess)
 	g.Any("/:provider/video/status/*", videoStatusProcess)
+	g.Any("/:provider/image/*", imageProcess)
 	g.Any("/:provider/:format/*", directProcess)
 }
 
@@ -85,6 +87,17 @@ func videoStatusProcess(c echo.Context) error {
 	}
 	req.Format = parser.FormatVideoGeneration
 	return proxy.HandleVideoStatus(req)
+}
+
+// imageProcess 图片生成/编辑入口：生成（v1/images/generations）与
+// 编辑（v1/images/edits）共用同一条完整转发链路，具体端点由用户拼的路径决定。
+func imageProcess(c echo.Context) error {
+	req, err := buildProxyRequest(c)
+	if err != nil {
+		return err
+	}
+	req.Format = parser.FormatImageGeneration
+	return proxy.Handle(req)
 }
 
 // buildProxyRequest 从 echo 上下文提取代理请求参数
