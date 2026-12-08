@@ -32,8 +32,6 @@
              上游 Provider（HTTP/SSE）    SQLite（用量/日志/配置/用户）
 ```
 
-一个请求的处理过程：解析客户端协议 → 校验 API Key 与用户 → 校验模型可用性与定价 → 校验余额 → 载入 Provider 配置 → 把模型名改写为上游模型名 → 转发并透传响应 → 解析用量 → 记录用量并扣费 → 写请求日志。
-
 ### 支持的协议
 
 | `:format` | 说明 | 客户端鉴权头 | 上游端点 |
@@ -117,7 +115,7 @@ curl http://localhost:8888/proxy/<provider>/openai/v1/chat/completions \
   -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"你好"}]}'
 ```
 
-无 API Key 时任一请求都会返回 401，说明服务已就绪。
+无 Key 时返回 401 即说明服务就绪。
 
 ### 6. 打开管理台
 
@@ -169,7 +167,7 @@ curl http://localhost:8888/proxy/minimax/image/v1/images/generations \
 
 ### 流式（SSE）
 
-把请求体的 `stream` 置为 `true`，响应即为 SSE 事件流，内容原样透传（Anthropic 的 `message_delta`、Responses 的 `response.*` 等事件不改写）。服务端不缓冲、逐块转发，**不设写超时与上游总超时**，长流不会被切断；客户端断开时通过请求 context 取消上游请求。用量在响应结束后单独解析。
+请求体 `stream=true` 时按 SSE 原样透传（事件不改写），不缓冲、不设写超时与上游总超时；客户端断开即取消上游请求，用量在响应结束后解析。
 
 ### 获取可用模型列表
 
@@ -177,10 +175,9 @@ curl http://localhost:8888/proxy/minimax/image/v1/images/generations \
 
 ```bash
 curl http://localhost:8888/proxy/openai/openai/v1/models -H "Authorization: Bearer <key>"
-# → {"object":"list","data":[{"id":"gpt-4o-mini","object":"model","created":1715000000,"owned_by":"openai"}]}
 ```
 
-Anthropic 格式返回 Anthropic 的模型列表结构（`{data:[{type,id,display_name,created_at}], first_id, last_id, has_more}`）；`openai-responses` 沿用 OpenAI 形状。该端点不校验 Provider 是否存在或启用，并忽略 query 参数。
+Anthropic 按自己的列表结构输出，`openai-responses` 沿用 OpenAI 形状；该端点不校验 Provider、忽略 query 参数。
 
 ### 模型名与上游模型名
 
@@ -203,7 +200,7 @@ Anthropic 格式返回 Anthropic 的模型列表结构（`{data:[{type,id,displa
 
 浏览器访问 `http://<host>:<port>/`。侧栏菜单由后端按当前用户权限动态下发，普通用户与超管看到不同页面；对外代理接口文档页 `http://<host>:<port>/docs` 支持免登录直接访问，登录后也可从侧栏「接口文档」进入。
 
-- **登录态**：账号密码登录，access JWT（15 分钟，走 `Authorization` 头）+ refresh token（HttpOnly cookie，滑动 7 天 / 绝对 30 天，轮换 + 重用检测）。改密/禁用/重置密码会吊销该用户全部会话。
+- **登录态**：access JWT（15 分钟）+ refresh cookie（HttpOnly，滑动 7 天 / 绝对 30 天，轮换）；改密/禁用/重置密码吊销全部会话。
 - **两步验证（2FA）**：在「个人设置」自助开启，扫码绑定后登录需再输验证码；TOTP 密钥加密落库。
 - **权限与菜单**：接口级权限（`role_permission` 按路径授权，`value='*'` 为超管通配）+ 菜单表驱动侧栏；`/self` 后缀为普通用户自助接口。
 
@@ -242,7 +239,7 @@ curl -X POST https://<host>/proxy/<provider>/anthropic/v1/files -H "x-api-key: s
 | `AIAPI_JWT_SECRET` | 签名密钥（access JWT / 2FA 票据），≥32 字节 |
 | `AIAPI_CRYPTO_SECRET` | 加密密钥（派生 AES 密钥，加密 TOTP 密钥、Provider 配置、API Key 原文），≥32 字节 |
 
-未配置时会自动生成随机密钥写入 `<数据目录>/keys/`（文件 0600、目录 0700）并在后续启动复用。**轮换密钥的后果**与数据目录结构见 [`docs/deployment.md`](docs/deployment.md)。
+未配置时自动生成到 `<数据目录>/keys/` 并复用。**轮换后果**与目录结构见 [`docs/deployment.md`](docs/deployment.md)。
 
 ### Provider 配置
 
@@ -275,7 +272,7 @@ curl -X POST http://localhost:8888/manager/providers/create \
 
 数据库为单实例 SQLite，数据目录默认 `~/.aiapi`（`db/`、`logs/`、`keys/`、`files/` 等子目录）；公网部署需在前置反代终结 TLS，并**必须转发 `X-Forwarded-Proto`**，否则 refresh cookie 不带 `Secure`。
 
-升级不会自动迁移：先备份，再按 [`sql/migrations/README.md`](sql/migrations/README.md) 执行缺失的迁移。数据库结构版本记录在 `schema_meta` 表，启动时与二进制比对，**库比二进制旧或新都会拒绝启动**。
+升级不会自动迁移：备份后按 [`sql/migrations/README.md`](sql/migrations/README.md) 执行迁移；启动时比对 `schema_meta` 版本，**不一致会拒绝启动**。
 
 完整的反代配置、生产检查清单、日志轮转、备份、升级流程与数据表说明见 [`docs/deployment.md`](docs/deployment.md)。
 
@@ -285,7 +282,7 @@ curl -X POST http://localhost:8888/manager/providers/create \
 - **登录接口无限流**：密码错误无锁定与速率限制，公网部署建议在反代层做限流与封禁
 - **请求/响应体全量入库**：`request_logs` 保存完整 body 且该表无索引，暂无截断与脱敏开关，注意隐私合规与表体积
 - **请求体上限 30 MB**：单个请求 body 超过 30,000,000 字节直接返回 413 `{"message":"Request Entity Too Large"}`，被拦的请求不进入代理链路、不写请求日志；body 还须在 10 秒内传完（服务端读超时），超大请求请拆分
-- **图片接口限制**：仅支持 JSON 请求体（不支持 multipart 文件上传），参考图请用公网 URL；耗时可能接近 600 秒，客户端超时需相应放宽；MiniMax 图片接口非幂等，超时或重试会重复生成与计费
+- **图片接口限制**：仅 JSON 请求体，参考图用公网 URL；耗时可达 600 秒，客户端超时要放宽；接口非幂等，重试会重复计费
 - **余额并发可透支**：先放行后扣费，高并发下余额可能变为负值
 - **Gemini 协议未实现**：`format=gemini` 的请求会被拒绝（表现为 401 `missing api key`）
 - **模型的上限与模态字段不参与校验**：`max_context_tokens`、`max_completion_tokens`、`supports_*` 目前只用于配置与展示
