@@ -2,7 +2,7 @@
 
 - **状态**：已实施
 - **日期**：2026-12-08
-- **相关**：[`proxy/router/routes.go`](../../proxy/router/routes.go)、[`proxy/router/router.go`](../../proxy/router/router.go)、[`README.md`](../../README.md)、[`docs/architecture.md`](../architecture.md)、[`proxy/AGENTS.md`](../../proxy/AGENTS.md)
+- **相关**：[`proxy/router/router.go`](../../proxy/router/router.go)、[`README.md`](../../README.md)、[`docs/architecture.md`](../architecture.md)、[`proxy/AGENTS.md`](../../proxy/AGENTS.md)
 
 ## 背景
 
@@ -16,7 +16,7 @@
 
 ## 决定
 
-1. **路由表即白名单**：`proxy/router/routes.go` 的 `proxyRoutes` 逐条声明 `method`、`format`、`path` 与 handler，每条路由直接挂自己的处理函数，不维护 `kind` 与集中 switch；`Register` 按 `/:provider/<format>/<path>` 注册，`format` 一律用 `parser.Format*` 常量并直接作为 URL 前缀，不再从 URL 取，也不维护额外的前缀映射。未登记路径由 group 级 `/proxy/*` 返回 JSON 404；已登记路径的未支持方法不会进入 Pipeline（路径节点存在时按 HTTP 语义返回 405）。两者都不鉴权、不调上游、不写 `request_logs`。
+1. **路由表即白名单**：`proxy/router/router.go` 的 `proxyRoutes` 逐条声明 `method`、`format`、`path` 与 handler，每条路由直接挂自己的处理函数，不维护 `kind` 与集中 switch；`Register` 按 `/:provider/<format>/<path>` 注册，`format` 一律用 `parser.Format*` 常量并直接作为 URL 前缀，不再从 URL 取，也不维护额外的前缀映射。未登记路径由 group 级 `/proxy/*` 返回 JSON 404；已登记路径的未支持方法不会进入 Pipeline（路径节点存在时按 HTTP 语义返回 405）。两者都不鉴权、不调上游、不写 `request_logs`。
 2. **确定性路由方法显式**：每个入口只登记协议需要的方法，未支持的方法不会进入 Pipeline；`/proxy/*` 404 兜底用 `g.Any`，它不是透传入口，只统一返回 404 并挡住 SPA fallback。
 3. **上游路径从请求 URL 截取**：除文件 ID 尾部 `*` 外，路由没有通配参数；`upstreamPath` 用解码后的 `URL.Path` 去掉 `/proxy/<provider>/<format>/`，文件完整外链解码后仍能交给文件解析器。
 4. **视频/图片也收窄**：只登记文档里的固定路径（`video-generation/v1/videos`、`video-generation/v1/video/generations/:taskID`、`image-generation/v1/images/generations`、`image-generation/v1/images/edits`）。生成与查询共用 `video-generation` 前缀，由完整路径 + method 区分；通用视频协议原先“路径由上游决定”的能力取消，新增 provider 路径必须补表。
@@ -32,7 +32,7 @@
 
 ## 代价与后果
 
-- **破坏性**：依赖任意路径透传的调用方会从“上游处理”变为 404；图片/视频 URL 从 `/image/...`、`/video/generation|status/...` 迁移到 `/image-generation/...`、`/video-generation/...`，自定义路径必须先改 `proxy/router/routes.go`。
+- **破坏性**：依赖任意路径透传的调用方会从“上游处理”变为 404；图片/视频 URL 从 `/image/...`、`/video/generation|status/...` 迁移到 `/image-generation/...`、`/video-generation/...`，自定义路径必须先改 `proxy/router/router.go`。
 - 文件 ID 支持完整外链（含 `/`），由 `v1/files/*` 捕获；该通配只进本地文件解析器，不转发上游。相对 `/i/<token>` 仍建议直接访问图床地址。
 - `gemini` 请求从 401 变为 404；`POST .../v1/models` 不再回落到转发链路（404，且不写 `request_logs`）。
 - 新增端点变成“改表 + 补路由测试 + 同步 README/接口文档”的固定动作，`proxy/AGENTS.md` 已写明禁止新增 `*` 透传路由（文件 ID 尾部除外）。

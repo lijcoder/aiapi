@@ -19,7 +19,7 @@
 
 ## 新增协议
 
-文件接口按同一思路扩展：在 `parser/file_<协议>.go` 实现 `FileParser`（端点解析、鉴权头、上传字段选择与校验、响应序列化），并在 `GetFileParser` 注册；路由在 `proxy/router/routes.go` 显式登记，新增协议需同步加全路径。上传表单的 `Form` / `Files` 由路由层原样传入，字段名（`file` / `files`）由协议在 `ParseUpload` 里自己决定。
+文件接口按同一思路扩展：在 `parser/file_<协议>.go` 实现 `FileParser`（端点解析、鉴权头、上传字段选择与校验、响应序列化），并在 `GetFileParser` 注册；路由在 `proxy/router/router.go` 显式登记，新增协议需同步加全路径。上传表单的 `Form` / `Files` 由路由层原样传入，字段名（`file` / `files`）由协议在 `ParseUpload` 里自己决定。
 
 1. 在 `parser/` 下新增解析器，实现 `Parser` 接口（`parser/interface.go`），并加编译期断言（现有三个解析器都有）。
 2. 在 `parser/interface.go` 注册，让 `GetParser` 返回它；未实现的 format 显式返回 `nil`，不要返回半成品。
@@ -43,4 +43,4 @@
 
 - [ ] 流式与非流式用量都有测试覆盖
 - [ ] `ReplaceModel` 无需改写时字节零变动
-- [ ] 新增 format 时同步 `README.md` 协议表与 `proxy/router/routes.go`
+- [ ] 新增 format 时同步 `README.md` 协议表与 `proxy/router/router.go`

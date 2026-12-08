@@ -125,7 +125,7 @@ curl http://localhost:8888/proxy/<provider>/openai/v1/chat/completions \
 
 ### 路由与鉴权
 
-代理入口是**显式全路径白名单**（[`proxy/router/routes.go`](proxy/router/routes.go)）：未登记路径统一返回
+代理入口是**显式全路径白名单**（[`proxy/router/router.go`](proxy/router/router.go)）：未登记路径统一返回
 `404 {"error":{"message":"not found"}}`，不鉴权、不访问上游、不写 `request_logs`。路径：
 
 ```
@@ -284,7 +284,7 @@ curl -X POST http://localhost:8888/manager/providers/create \
 - **图片接口限制**：仅 JSON 请求体，参考图用公网 URL；耗时可达 600 秒，客户端超时要放宽；接口非幂等，重试会重复计费
 - **余额并发可透支**：先放行后扣费，高并发下余额可能变为负值
 - **Gemini 与 openai/gemini 文件协议未实现**：相关路由未登记，统一 404
-- **代理入口是白名单**：只有路由表列出的路径可用；视频/图片自定义路径须先在 `proxy/router/routes.go` 登记
+- **代理入口是白名单**：只有路由表列出的路径可用；视频/图片自定义路径须先在 `proxy/router/router.go` 登记
 - **模型的上限与模态字段不参与校验**：`max_context_tokens`、`max_completion_tokens`、`supports_*` 目前只用于配置与展示
 - **无 CI**：测试与构建需本地执行 `make check` / `make build`
 
