@@ -163,7 +163,7 @@ constant / log：最底层，谁都可以依赖；它们不反向依赖任何业
 
 ## 7. 注释风格
 
-- `store/` 方法注释只说明「这个方法做什么」，不描述事务用法、调用时机、并发语义——这些属于 service/handler 的编排逻辑，写在 store 里是越界且误导。
+- `store/` 方法注释只说明「做什么」，不描述事务用法、调用时机、并发语义——这些属于 service/handler 的编排逻辑。
 - `service/`、`handler/` 的复杂逻辑（事务编排、并发安全原理、非显然的边界条件）才需要详细注释；`store/base/` 等基础设施的注释可以讲机制。
 - 注释与文档一律中文。
 
@@ -184,7 +184,6 @@ constant / log：最底层，谁都可以依赖；它们不反向依赖任何业
 - 转发链路的请求无论成败都记入 `request_logs`；元数据端点（`v1/models`）不记录。
 - 注意边界：被 echo 层拦截的请求（超过 `BodyLimit` 的 413、路由不匹配、panic）不进入 Pipeline，因此不会出现在 `request_logs`。
 - 保存请求头前必须对敏感头（`Authorization` 等）脱敏；请求体目前原样入库，脱敏/截断开关仍待实现（见 `TODO.md`）。
-- 日志字段应能支撑问题排查、用量审计与性能分析。
 
 ## 10. 运行时与配置不变量
 
@@ -205,7 +204,7 @@ constant / log：最底层，谁都可以依赖；它们不反向依赖任何业
 
 - 测试与源码**同包**（`package handler` / `package store`，不加 `_test` 包后缀），跨层测试放 `manager/test`。
 - 数据层测试自建内存 SQLite 并先调 `store.Init(db)`；不要连真实数据目录。
-- 新增/修改列时同步 `sql/sqlite.sql`、`store/model/models.go`、`store/schema_test.go` 与 [`../sql/migrations/README.md`](../sql/migrations/README.md)。
+- 改列时同步 `sqlite.sql`、`store/model/models.go`、`store/schema_test.go` 与迁移台账（RED-16）。
 - 涉及协议解析的改动必须覆盖流式与非流式两种场景；handler 优先覆盖失败路径。
 - 仓库无 CI、无 linter，提交前必须本地跑 `make check`（格式 + `go vet` + `go test`）。
 - **测试文件分两类，必须能一眼区分**：

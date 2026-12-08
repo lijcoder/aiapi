@@ -23,8 +23,7 @@
 ```
 
 `AuthKey`（Key/用户校验，所有链路共用）与 `AuthModel`（模型定价 + 白名单，仅转发链路）是两个独立 handler，新链路按需取用。
-文件链路是本地处理（不转发、不写 `request_logs`、不计费），`format` 由 `parser.GetFileParser` 选协议实现；`AuthKeyFile` 复用同一个 `service.ApiKeyService.Authenticate`。
-路由层的 `fileProcess` 只做 echo 请求适配（method/path/headers/multipart），选协议与解析端点都在 `ParseFileRequest`。
+文件链路本地处理（不转发、不写 `request_logs`、不计费），`fileProcess` 只做 echo 适配，协议由 `ParseFileRequest` 按 `format` 选择；`AuthKeyFile` 复用 `service.ApiKeyService.Authenticate`。
 
 ## 新增 handler
 
