@@ -164,6 +164,7 @@ type RequestLog struct {
 type File struct {
 	ID        int64     `db:"id" json:"id"`
 	Token     string    `db:"token" json:"token"`
+	Filename  string    `db:"filename" json:"filename"`
 	Sha256    string    `db:"sha256" json:"sha256"`
 	Ext       string    `db:"ext" json:"ext"`
 	Mime      string    `db:"mime" json:"mime"`

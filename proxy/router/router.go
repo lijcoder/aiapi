@@ -14,20 +14,26 @@ import (
 	"github.com/lijcoder/aiapi/proxy/types"
 )
 
-// echoResponseWrite 适配 echo 响应写入到 proxy 的 ProxyResponseWrite 接口
-type echoResponseWrite struct {
+// EchoResponseWrite 把 echo 响应适配到 proxy 的 ProxyResponseWrite 接口。
+// 导出给其它本地处理链路复用（如 Anthropic Files API）。
+type EchoResponseWrite struct {
 	e echo.Context
 }
 
-func (w *echoResponseWrite) Header() http.Header {
+// NewEchoResponseWrite 创建 echo 响应适配器。
+func NewEchoResponseWrite(e echo.Context) *EchoResponseWrite {
+	return &EchoResponseWrite{e: e}
+}
+
+func (w *EchoResponseWrite) Header() http.Header {
 	return w.e.Response().Header()
 }
 
-func (w *echoResponseWrite) WriteStatusCode(statusCode int) {
+func (w *EchoResponseWrite) WriteStatusCode(statusCode int) {
 	w.e.Response().WriteHeader(statusCode)
 }
 
-func (w *echoResponseWrite) Write(body []byte) (int, error) {
+func (w *EchoResponseWrite) Write(body []byte) (int, error) {
 	n, err := w.e.Response().Writer.Write(body)
 	if err != nil {
 		return n, err
@@ -100,7 +106,7 @@ func buildProxyRequest(c echo.Context) (types.ProxyRequest, error) {
 		Path:      c.Param("*"),
 		Body:      bodyBytes,
 		Query:     c.QueryParams(),
-		Writer:    &echoResponseWrite{e: c},
+		Writer:    NewEchoResponseWrite(c),
 		Headers:   c.Request().Header,
 		StartTime: time.Now(),
 		// 框架适配：从 echo 提取标准库 context 注入 proxy 层。

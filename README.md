@@ -204,6 +204,16 @@ Anthropic 格式返回 Anthropic 的模型列表结构（`{data:[{type,id,displa
 
 「图床」页上传图片后可复制链接或 Markdown，外链形如 `/i/<token>`（配置 `file_host_public_base_url` 后返回绝对地址）。有效期、单图上限、每用户配额、允许类型与总开关都在「系统设置」中调整；过期或手动删除后链接立即 404。
 
+### Anthropic Files API
+
+图床同时提供 Anthropic Files API 形态的入口（`x-api-key` 或 `Authorization: Bearer` 鉴权，需先配置 `file_host_public_base_url`）：
+
+```bash
+curl -X POST https://<host>/anthropic/v1/files -H "x-api-key: sk-..." -F "file=@cat.png"
+```
+
+返回的 `id` 就是外链 URL。`GET/DELETE /anthropic/v1/files/<id>` 的 `<id>` 可传完整外链、`/i/<token>` 或裸 token；`GET .../<id>/content` 返回文件内容；列表不提供。文件与图床共用 24 小时 TTL 与配额。
+
 **完整的接口清单（含请求字段与调用示例）见 [`docs/api.md`](docs/api.md)**；认证、密钥与权限模型见 [`docs/security.md`](docs/security.md)。
 
 ## 配置参考

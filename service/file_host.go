@@ -13,6 +13,7 @@ import (
 	_ "image/png"
 	"io"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -31,6 +32,8 @@ var (
 	ErrFileTooLarge      = errors.New("file too large")
 	ErrFileUnsupported   = errors.New("unsupported image type")
 	ErrFileQuotaExceeded = errors.New("file quota exceeded")
+	// ErrFileHostBaseURLMissing 表示未配置 file_host_public_base_url，无法生成可供外部访问的绝对外链。
+	ErrFileHostBaseURLMissing = errors.New("file host public base url not configured")
 )
 
 const (
@@ -64,6 +67,11 @@ type fileHostConfig struct {
 
 // Upload 校验并保存一张图片，返回已写入的文件记录。
 func (s *FileHostService) Upload(ownerID int64, r io.Reader) (*model.File, error) {
+	return s.UploadNamed(ownerID, "", r)
+}
+
+// UploadNamed 与 Upload 相同，但保留上传时的原始文件名。
+func (s *FileHostService) UploadNamed(ownerID int64, filename string, r io.Reader) (*model.File, error) {
 	cfg, err := s.loadConfig()
 	if err != nil {
 		return nil, err
@@ -137,6 +145,7 @@ func (s *FileHostService) Upload(ownerID int64, r io.Reader) (*model.File, error
 
 	item := &model.File{
 		Token:     token,
+		Filename:  filename,
 		Sha256:    sum,
 		Ext:       ext,
 		Mime:      mime,
@@ -145,6 +154,9 @@ func (s *FileHostService) Upload(ownerID int64, r io.Reader) (*model.File, error
 		Height:    imgCfg.Height,
 		OwnerID:   ownerID,
 		ExpiresAt: time.Now().Add(time.Duration(cfg.ttlHours) * time.Hour),
+	}
+	if item.Filename == "" {
+		item.Filename = token + "." + ext
 	}
 	inserted, err := store.C().File().Create(item, cfg.quota)
 	if err != nil {
@@ -295,6 +307,80 @@ func (s *FileHostService) PublicURL(token string) (string, error) {
 		return "", err
 	}
 	return strings.TrimRight(cfg.publicBase, "/") + "/i/" + token, nil
+}
+
+// PublicBase 返回配置的外链前缀（不含结尾斜杠）；未配置时返回空串。
+func (s *FileHostService) PublicBase() (string, error) {
+	cfg, err := s.loadConfig()
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimRight(cfg.publicBase, "/"), nil
+}
+
+// RequirePublicURL 返回绝对外链；未配置 file_host_public_base_url 时返回 ErrFileHostBaseURLMissing。
+func (s *FileHostService) RequirePublicURL(token string) (string, error) {
+	base, err := s.PublicBase()
+	if err != nil {
+		return "", err
+	}
+	if base == "" {
+		return "", ErrFileHostBaseURLMissing
+	}
+	return base + "/i/" + token, nil
+}
+
+// ResolveFileToken 从 file_id 中解析出 token。
+// 接受完整外链（https://host/i/<token>）、/i/<token>、裸 token 与 file_<token>。
+func ResolveFileToken(fileID string) (string, error) {
+	v := strings.TrimSpace(fileID)
+	if unescaped, err := url.PathUnescape(v); err == nil {
+		v = unescaped
+	}
+	if i := strings.IndexAny(v, "?#"); i >= 0 {
+		v = v[:i]
+	}
+	v = strings.TrimRight(v, "/")
+	if i := strings.LastIndex(v, "/"); i >= 0 {
+		v = v[i+1:]
+	}
+	v = strings.TrimPrefix(v, "file_")
+	if !validFileToken(v) {
+		return "", ErrFileNotFound
+	}
+	return v, nil
+}
+
+// GetByFileID 解析 file_id 并返回属于 ownerID 的未过期文件；ownerID=0 表示不限。
+func (s *FileHostService) GetByFileID(fileID string, ownerID int64) (*model.File, error) {
+	token, err := ResolveFileToken(fileID)
+	if err != nil {
+		return nil, err
+	}
+	item, err := store.C().File().GetByToken(token)
+	if err != nil {
+		return nil, err
+	}
+	if item == nil || (ownerID > 0 && item.OwnerID != ownerID) {
+		return nil, ErrFileNotFound
+	}
+	return item, nil
+}
+
+// OpenByFileID 解析 file_id 并打开文件内容。
+func (s *FileHostService) OpenByFileID(fileID string, ownerID int64) (*model.File, *os.File, error) {
+	item, err := s.GetByFileID(fileID, ownerID)
+	if err != nil {
+		return nil, nil, err
+	}
+	f, err := os.Open(s.objectPath(item.Sha256, item.Ext))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil, ErrFileNotFound
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return item, f, nil
 }
 
 // objectPath 返回物理文件路径：<FilesDir>/<sha 前两位>/<sha>.<ext>

@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/lijcoder/aiapi/store/model"
 )
@@ -24,15 +25,19 @@ type FileStore struct {
 //   - ownerID = 0 或 quota <= 0 时不校验配额
 //   - 返回 false 表示配额不足，记录未插入
 func (fs *FileStore) Create(item *model.File, quota int64) (bool, error) {
+	if item.CreatedAt.IsZero() {
+		item.CreatedAt = time.Now()
+	}
 	res, err := fs.s.Query(
-		`INSERT INTO files (token, sha256, ext, mime, size, width, height, owner_id, expires_at)
-		 SELECT :token, :sha256, :ext, :mime, :size, :width, :height, :owner_id, :expires_at
+		`INSERT INTO files (token, filename, sha256, ext, mime, size, width, height, owner_id, expires_at, created_at)
+		 SELECT :token, :filename, :sha256, :ext, :mime, :size, :width, :height, :owner_id, :expires_at, :created_at
 		 WHERE :quota <= 0
 		    OR :owner_id = 0
 		    OR (SELECT COALESCE(SUM(size), 0) FROM files
 		        WHERE owner_id = :owner_id AND expires_at > datetime('now','localtime')) + :size <= :quota`,
 		map[string]any{
 			"token":      item.Token,
+			"filename":   item.Filename,
 			"sha256":     item.Sha256,
 			"ext":        item.Ext,
 			"mime":       item.Mime,
@@ -41,6 +46,7 @@ func (fs *FileStore) Create(item *model.File, quota int64) (bool, error) {
 			"height":     item.Height,
 			"owner_id":   item.OwnerID,
 			"expires_at": item.ExpiresAt,
+			"created_at": item.CreatedAt,
 			"quota":      quota,
 		},
 	).Exec()

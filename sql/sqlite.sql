@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS schema_meta (
 -- 版本行必须幂等写入：存量库允许重跑本文件（store/gate_schema_test.go 的
 -- TestGateSchemaDDLIsIdempotent 会连续执行两次），不要简化成普通 INSERT，否则第二次报 UNIQUE。
 INSERT INTO schema_meta (id, version, applied_at)
-SELECT 1, 3, datetime('now', 'localtime')
+SELECT 1, 4, datetime('now', 'localtime')
 WHERE NOT EXISTS (SELECT 1 FROM schema_meta WHERE id = 1);
 
 CREATE TABLE IF NOT EXISTS system_settings (
@@ -142,6 +142,7 @@ CREATE TABLE IF NOT EXISTS request_logs (
 CREATE TABLE IF NOT EXISTS files (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     token      TEXT NOT NULL,              -- 公开访问标识：22 字符 base64url 随机值
+    filename   TEXT NOT NULL DEFAULT '',   -- 上传时的原始文件名（Anthropic Files API 回显）
     sha256     TEXT NOT NULL,              -- 内容哈希（hex），物理文件名
     ext        TEXT NOT NULL,              -- 规范化扩展名：png/jpg/gif
     mime       TEXT NOT NULL,

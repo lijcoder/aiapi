@@ -11,8 +11,9 @@ type HandlerFunc func(ctx *types.Context)
 
 // Pipeline 有序管道
 type Pipeline struct {
-	handlers []HandlerFunc
-	finally  []HandlerFunc
+	handlers  []HandlerFunc
+	finally   []HandlerFunc
+	errWriter func(*types.Context)
 }
 
 // NewPipeline 创建空管道
@@ -32,6 +33,13 @@ func (p *Pipeline) AddFinally(h HandlerFunc) *Pipeline {
 	return p
 }
 
+// WithErrorWriter 替换默认的错误响应写出函数。默认输出 {"error":{"message":"..."}}；
+// 文件 API 等非代理链路用它输出各自协议的错误形态。
+func (p *Pipeline) WithErrorWriter(fn func(*types.Context)) *Pipeline {
+	p.errWriter = fn
+	return p
+}
+
 // Execute 遍历执行所有 handler，遇错误终止
 func (p *Pipeline) Execute(ctx *types.Context) {
 	for _, h := range p.handlers {
@@ -41,7 +49,11 @@ func (p *Pipeline) Execute(ctx *types.Context) {
 		}
 	}
 
-	p.writeError(ctx)
+	if p.errWriter != nil {
+		p.errWriter(ctx)
+	} else {
+		p.writeError(ctx)
+	}
 	for _, f := range p.finally {
 		f(ctx)
 	}
