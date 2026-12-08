@@ -11,6 +11,8 @@ const (
 	SettingKeyFileHostUserQuotaMB   = "file_host_user_quota_mb"
 	SettingKeyFileHostPublicBaseURL = "file_host_public_base_url"
 	SettingKeyFileHostAllowedMimes  = "file_host_allowed_mimes"
+	// SettingKeyProxyFileUploadEnabled 控制 /proxy 文件接口是否允许上传。
+	SettingKeyProxyFileUploadEnabled = "proxy_file_upload_enabled"
 )
 
 // 系统配置值类型常量（对应 system_settings.value_type）。
@@ -87,5 +89,12 @@ var BuiltinSettings = []SettingInfo{
 		Default:     `["image/png","image/jpeg","image/gif"]`,
 		ValueType:   SettingValueTypeJSON,
 		Description: "允许上传的 MIME 列表；只支持 png / jpeg / gif（SVG 与 webp 不支持）",
+	},
+	{
+		Key:         SettingKeyProxyFileUploadEnabled,
+		Name:        "代理文件上传",
+		Default:     "true",
+		ValueType:   SettingValueTypeBool,
+		Description: "是否允许通过 /proxy 文件接口上传文件；关闭后上传返回 404",
 	},
 }

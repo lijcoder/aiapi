@@ -78,6 +78,16 @@ func DispatchFile(ctx *types.FileContext) {
 }
 
 func uploadFile(ctx *types.FileContext, svc *service.FileHostService) {
+	enabled, err := svc.ProxyUploadEnabled()
+	if err != nil {
+		slog.Error("[FileAPI] load proxy upload switch failed", "err", err)
+		setFileError(ctx, types.CodeUnknown, types.InternalServerError)
+		return
+	}
+	if !enabled {
+		setFileError(ctx, types.CodeNotFound, "not found")
+		return
+	}
 	fileHeader, err := ctx.P.ParseUpload(&parser.FileUpload{
 		Form:  ctx.Form,
 		Files: ctx.Files,

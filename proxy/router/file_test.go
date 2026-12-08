@@ -231,3 +231,33 @@ func TestFileRouteRequiresBaseURL(t *testing.T) {
 		t.Fatalf("message = %q", body.Error.Message)
 	}
 }
+
+func TestFileProxyUploadSwitch(t *testing.T) {
+	setupRouterTest(t)
+	e := newRouterEcho()
+
+	// 默认开启：上传成功
+	rec := doUpload(t, e, routeTestKey)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("upload with default switch = %d (body=%s)", rec.Code, rec.Body.String())
+	}
+	id := decodeID(t, rec)
+
+	// 关闭代理上传
+	if err := store.C().Setting().Create(&model.SystemSetting{
+		Key: constant.SettingKeyProxyFileUploadEnabled, Value: "false", ValueType: "bool",
+	}); err != nil {
+		t.Fatalf("disable proxy upload: %v", err)
+	}
+	if rec := doUpload(t, e, routeTestKey); rec.Code != http.StatusNotFound {
+		t.Fatalf("upload when disabled = %d, want 404 (body=%s)", rec.Code, rec.Body.String())
+	}
+
+	// 已上传文件的查询与删除不受影响
+	if rec := doRequest(e, http.MethodGet, "/proxy/test/anthropic/v1/files/"+id, routeTestKey); rec.Code != http.StatusOK {
+		t.Fatalf("retrieve when upload disabled = %d, want 200", rec.Code)
+	}
+	if rec := doRequest(e, http.MethodDelete, "/proxy/test/anthropic/v1/files/"+id, routeTestKey); rec.Code != http.StatusOK {
+		t.Fatalf("delete when upload disabled = %d, want 200", rec.Code)
+	}
+}

@@ -318,6 +318,18 @@ func (s *FileHostService) PublicBase() (string, error) {
 	return strings.TrimRight(cfg.publicBase, "/"), nil
 }
 
+// ProxyUploadEnabled 返回是否允许通过 /proxy 文件接口上传；未配置时默认允许。
+func (s *FileHostService) ProxyUploadEnabled() (bool, error) {
+	item, err := store.C().Setting().Get(constant.SettingKeyProxyFileUploadEnabled)
+	if err != nil {
+		return false, err
+	}
+	if item == nil {
+		return true, nil
+	}
+	return strings.EqualFold(strings.TrimSpace(item.Value), "true"), nil
+}
+
 // RequirePublicURL 返回绝对外链；未配置 file_host_public_base_url 时返回 ErrFileHostBaseURLMissing。
 func (s *FileHostService) RequirePublicURL(token string) (string, error) {
 	base, err := s.PublicBase()

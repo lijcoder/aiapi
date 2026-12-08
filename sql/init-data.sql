@@ -79,7 +79,8 @@ INSERT OR IGNORE INTO system_settings (skey, svalue, value_type, description) VA
   ('file_host_max_size_mb', '10', 'int', '图床单图大小上限（MB）'),
   ('file_host_user_quota_mb', '1024', 'int', '图床每用户未过期图片的总容量上限（MB），0 为不限制'),
   ('file_host_public_base_url', '', 'string', '图床外链前缀；留空返回相对路径 /i/<token>'),
-  ('file_host_allowed_mimes', '["image/png","image/jpeg","image/gif"]', 'json', '图床允许上传的 MIME 列表');
+  ('file_host_allowed_mimes', '["image/png","image/jpeg","image/gif"]', 'json', '图床允许上传的 MIME 列表'),
+  ('proxy_file_upload_enabled', 'true', 'bool', '是否允许通过 /proxy 文件接口上传文件；关闭后上传返回 404');
 
 -- 建管理员账号并分配角色（password 用 bcrypt 生成，替换 <bcrypt-hash>）
 -- INSERT INTO users (name, account, password, unlimited, enabled) VALUES ('管理员', 'admin', '<bcrypt-hash>', 1, 1);
