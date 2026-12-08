@@ -76,7 +76,8 @@ func HandleFile(req types.ProxyFileRequest) error {
 }
 
 func logFileErrors(ctx *types.FileContext) {
-	if ctx.Err != nil {
+	// 400 已在 setFileError 里带上下文记录，这里只汇总其余错误，避免重复。
+	if ctx.Err != nil && ctx.Code != types.CodeBadRequest {
 		slog.Error("file api request failed",
 			"format", ctx.Format,
 			"provider", ctx.ProviderType,
