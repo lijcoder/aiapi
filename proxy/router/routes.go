@@ -87,15 +87,6 @@ func modelsProcess(c echo.Context, format string) error {
 	return proxy.HandleModels(req)
 }
 
-// fileProcess 本地文件接口入口：只做框架适配，协议与文件校验在 FilePipeline 里完成。
-func fileProcess(c echo.Context, format string) error {
-	req, err := buildFileRequest(c, format)
-	if err != nil {
-		req.ParseErr = err
-	}
-	return proxy.HandleFile(req)
-}
-
 // videoGenerationProcess 视频生成入口：校验模型/余额、改写模型后透传，不解析 token 用量。
 func videoGenerationProcess(c echo.Context, format string) error {
 	req, err := buildProxyRequest(c, format)
@@ -112,6 +103,15 @@ func videoStatusProcess(c echo.Context, format string) error {
 		return err
 	}
 	return proxy.HandleVideoStatus(req)
+}
+
+// fileProcess 本地文件接口入口：只做框架适配，协议与文件校验在 FilePipeline 里完成。
+func fileProcess(c echo.Context, format string) error {
+	req, err := buildFileRequest(c, format)
+	if err != nil {
+		req.ParseErr = err
+	}
+	return proxy.HandleFile(req)
 }
 
 // notFoundProcess 是 /proxy 的终止兜底：未登记路径返回 404，
