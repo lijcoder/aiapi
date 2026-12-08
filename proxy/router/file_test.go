@@ -232,7 +232,7 @@ func TestFileRouteRequiresBaseURL(t *testing.T) {
 	}
 }
 
-func TestFileProxyUploadSwitch(t *testing.T) {
+func TestFileProxySwitch(t *testing.T) {
 	setupRouterTest(t)
 	e := newRouterEcho()
 
@@ -242,22 +242,34 @@ func TestFileProxyUploadSwitch(t *testing.T) {
 		t.Fatalf("upload with default switch = %d (body=%s)", rec.Code, rec.Body.String())
 	}
 	id := decodeID(t, rec)
+	path := "/proxy/test/anthropic/v1/files/" + id
 
-	// 关闭代理上传
+	// 关闭文件接口总开关
 	if err := store.C().Setting().Create(&model.SystemSetting{
-		Key: constant.SettingKeyProxyFileUploadEnabled, Value: "false", ValueType: "bool",
+		Key: constant.SettingKeyProxyFileEnabled, Value: "false", ValueType: "bool",
 	}); err != nil {
-		t.Fatalf("disable proxy upload: %v", err)
+		t.Fatalf("disable proxy file api: %v", err)
 	}
+
+	// 上传、查询元数据、下载内容、删除全部 404
 	if rec := doUpload(t, e, routeTestKey); rec.Code != http.StatusNotFound {
 		t.Fatalf("upload when disabled = %d, want 404 (body=%s)", rec.Code, rec.Body.String())
 	}
-
-	// 已上传文件的查询与删除不受影响
-	if rec := doRequest(e, http.MethodGet, "/proxy/test/anthropic/v1/files/"+id, routeTestKey); rec.Code != http.StatusOK {
-		t.Fatalf("retrieve when upload disabled = %d, want 200", rec.Code)
+	if rec := doRequest(e, http.MethodGet, path, routeTestKey); rec.Code != http.StatusNotFound {
+		t.Fatalf("retrieve when disabled = %d, want 404", rec.Code)
 	}
-	if rec := doRequest(e, http.MethodDelete, "/proxy/test/anthropic/v1/files/"+id, routeTestKey); rec.Code != http.StatusOK {
-		t.Fatalf("delete when upload disabled = %d, want 200", rec.Code)
+	if rec := doRequest(e, http.MethodGet, path+"/content", routeTestKey); rec.Code != http.StatusNotFound {
+		t.Fatalf("content when disabled = %d, want 404", rec.Code)
+	}
+	if rec := doRequest(e, http.MethodDelete, path, routeTestKey); rec.Code != http.StatusNotFound {
+		t.Fatalf("delete when disabled = %d, want 404", rec.Code)
+	}
+
+	// 重新开启后恢复
+	if err := store.C().Setting().UpdateValue(constant.SettingKeyProxyFileEnabled, "true"); err != nil {
+		t.Fatalf("enable proxy file api: %v", err)
+	}
+	if rec := doRequest(e, http.MethodGet, path, routeTestKey); rec.Code != http.StatusOK {
+		t.Fatalf("retrieve after re-enable = %d, want 200", rec.Code)
 	}
 }

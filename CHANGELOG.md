@@ -5,7 +5,7 @@
 
 ## [Unreleased]
 
-- **新增「代理文件上传」开关**：系统配置新增 `proxy_file_upload_enabled`（默认 `true`），控制 `/proxy/:provider/:format/v1/files` 的上传；关闭后上传返回 404，已上传文件的查询与删除不受影响。管理台「系统设置」自动展示该项，`sql/init-data.sql` 已补默认值。
+- **新增「代理文件接口」总开关**：系统配置新增 `proxy_file_enabled`（默认 `true`），控制 `/proxy/:provider/:format/v1/files*` 的全部操作；关闭后上传、查询元数据、下载内容、删除统一返回 404。管理台「系统设置」自动展示该项，`sql/init-data.sql` 已补默认值。
 
 - **文件接口改为协议化路由（重构）**：文件接口从独立 `/anthropic/v1/files` 迁移到 `/proxy/:provider/:format/v1/files*`，由新增的 `parser.FileParser` 接口按 `format` 分发（当前实现 Anthropic，后续 `openai` / `gemini` 只需新增解析器）。新增 `parser/file.go`、`parser/file_anthropic.go`、`proxy/types/file.go`（`ProxyFileRequest` / `FileContext`）、`proxy/file.go`（`FilePipeline` + `HandleFile`）与 `proxy/handler/file.go`；鉴权抽出 `service.ApiKeyService.Authenticate`，与代理 `AuthKey` 共用同一判定。上传表单的 `Form` / `Files` 由路由层原样传入，字段名（`file` / `files`）与附加字段（如 `purpose`）由协议在 `ParseUpload` 里自己决定；路由层只做 echo 请求适配，不选协议、不判断文件。删除 `filesapi/` 包。行为保持不变：响应 `id` 为外链、未配置 `file_host_public_base_url` 返回 400 `service unavailable`、列表 404、文件与图床共用 TTL/配额/清理；`schema` 仍为 v4，无额外迁移。
 

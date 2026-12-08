@@ -64,6 +64,7 @@ func HandleFile(req types.ProxyFileRequest) error {
 
 	NewFilePipeline().
 		AddLast(handler.ParseFileRequest).
+		AddLast(handler.CheckFileProxyEnabled).
 		AddLast(handler.AuthKeyFile).
 		AddLast(handler.DispatchFile).
 		WithErrorWriter(handler.WriteFileError).

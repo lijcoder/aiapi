@@ -318,9 +318,9 @@ func (s *FileHostService) PublicBase() (string, error) {
 	return strings.TrimRight(cfg.publicBase, "/"), nil
 }
 
-// ProxyUploadEnabled 返回是否允许通过 /proxy 文件接口上传；未配置时默认允许。
-func (s *FileHostService) ProxyUploadEnabled() (bool, error) {
-	item, err := store.C().Setting().Get(constant.SettingKeyProxyFileUploadEnabled)
+// ProxyFileEnabled 返回 /proxy 文件接口总开关；未配置时默认开启。
+func (s *FileHostService) ProxyFileEnabled() (bool, error) {
+	item, err := store.C().Setting().Get(constant.SettingKeyProxyFileEnabled)
 	if err != nil {
 		return false, err
 	}

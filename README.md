@@ -214,7 +214,7 @@ curl -X POST https://<host>/proxy/<provider>/anthropic/v1/files -H "x-api-key: s
 
 返回的 `id` 就是外链 URL（需先配置 `file_host_public_base_url`，否则 400）。`GET/DELETE .../v1/files/<id>` 的 `<id>` 可传完整外链、`/i/<token>` 或裸 token；`GET .../<id>/content` 返回文件内容；列表不提供。文件与图床共用 24 小时 TTL 与配额。
 
-上传受 `proxy_file_upload_enabled` 控制（默认开启），关闭后上传返回 404；查询/删除不受影响。
+`proxy_file_enabled` 是文件接口总开关（默认开启），关闭后上传、查询、下载、删除全部返回 404。
 
 **完整的接口清单（含请求字段与调用示例）见 [`docs/api.md`](docs/api.md)**；认证、密钥与权限模型见 [`docs/security.md`](docs/security.md)。
 
