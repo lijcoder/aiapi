@@ -307,3 +307,31 @@ func TestFileProxySwitch(t *testing.T) {
 		t.Fatalf("retrieve after re-enable = %d, want 200", rec.Code)
 	}
 }
+
+func TestFileUploadInvalidMultipart(t *testing.T) {
+	setupRouterTest(t)
+	e := newRouterEcho()
+
+	req := httptest.NewRequest(http.MethodPost, "/proxy/test/anthropic/v1/files", strings.NewReader(`{"file":"x"}`))
+	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	req.Header.Set("x-api-key", routeTestKey)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 (body=%s)", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Type  string `json:"type"`
+		Error struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.Error.Type != "invalid_request_error" || body.Error.Message != "invalid multipart form" {
+		t.Fatalf("body = %+v", body)
+	}
+}
