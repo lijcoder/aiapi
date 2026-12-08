@@ -18,6 +18,7 @@ import (
 // ParseFileRequest 提取 API Key 并按当前协议解析文件端点与操作。
 func ParseFileRequest(ctx *types.FileContext) {
 	if ctx.ParseErr != nil {
+		slog.Error("[FileAPI] parse multipart failed", "format", ctx.Format, "err", ctx.ParseErr)
 		setFileError(ctx, types.CodeBadRequest, "invalid multipart form")
 		return
 	}
