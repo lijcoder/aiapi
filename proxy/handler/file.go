@@ -21,7 +21,6 @@ func ParseFileRequest(ctx *types.FileContext) {
 		setFileError(ctx, types.CodeBadRequest, "invalid multipart form")
 		return
 	}
-	ctx.P = parser.GetFileParser(ctx.Format)
 	if ctx.P == nil {
 		setFileError(ctx, types.CodeNotFound, "unsupported file api format")
 		return
@@ -213,13 +212,9 @@ func WriteFileError(ctx *types.FileContext) {
 		return
 	}
 	status := ctx.Code.HTTPStatus()
-	p := ctx.P
-	if p == nil {
-		p = parser.GetFileParser(ctx.Format)
-	}
 	body := genericFileError(status, ctx.ErrorMessage)
-	if p != nil {
-		body = p.FormatError(status, ctx.ErrorMessage)
+	if ctx.P != nil {
+		body = ctx.P.FormatError(status, ctx.ErrorMessage)
 	}
 	ctx.Writer.Header().Set("Content-Type", "application/json")
 	ctx.Writer.WriteStatusCode(status)

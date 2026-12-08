@@ -54,13 +54,14 @@ type FileContext struct {
 	ResponseCommitted  bool
 }
 
-// NewFileContext 创建文件接口管道上下文。协议解析器由 ParseFileRequest 按 format 选择。
-func NewFileContext(req ProxyFileRequest) *FileContext {
+// NewFileContext 创建文件接口管道上下文，协议解析器由编排层按 format 传入。
+func NewFileContext(req ProxyFileRequest, p parser.FileParser) *FileContext {
 	c := req.Ctx
 	if c == nil {
 		c = context.Background()
 	}
 	return &FileContext{
+		P:            p,
 		Writer:       req.Writer,
 		Ctx:          c,
 		Method:       req.Method,

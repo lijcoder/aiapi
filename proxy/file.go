@@ -3,6 +3,7 @@ package proxy
 import (
 	"log/slog"
 
+	"github.com/lijcoder/aiapi/parser"
 	"github.com/lijcoder/aiapi/proxy/handler"
 	"github.com/lijcoder/aiapi/proxy/types"
 )
@@ -60,7 +61,7 @@ func (p *FilePipeline) Execute(ctx *types.FileContext) {
 // HandleFile 本地文件接口入口（由 /proxy/:provider/:format/v1/files* 路由进入）：
 // 协议解析 → API Key 鉴权 → 上传/查询/下载/删除，全程本地处理，不转发上游。
 func HandleFile(req types.ProxyFileRequest) error {
-	ctx := types.NewFileContext(req)
+	ctx := types.NewFileContext(req, parser.GetFileParser(req.Format))
 
 	NewFilePipeline().
 		AddLast(handler.CheckFileProxyEnabled).
