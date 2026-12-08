@@ -59,7 +59,7 @@ func main() {
 
 	if err := e.StartServer(&http.Server{
 		Addr:              constant.Address(),
-		ReadTimeout:       time.Second * 10, // 客户端请求 body 需在 10s 内发完（仅约束读取阶段，不影响响应流）
+		ReadTimeout:       time.Second * 30, // 客户端请求 body 需在 30s 内发完（图床上传放宽；仅约束读取阶段，不影响响应流）
 		ReadHeaderTimeout: time.Second * 2,
 		IdleTimeout:       time.Second * 90, // keep-alive 空闲连接存活时间（不设置则复用 ReadTimeout，空闲连接过早被关）
 		// WriteTimeout 必须保持 0：它是「请求头读完 → 响应写完」的总时长死线，

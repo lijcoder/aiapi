@@ -14,6 +14,8 @@
 |------|----------|----------|
 | **v1** | 当前基线：`sql/sqlite.sql` 的完整 schema（含 API Key 哈希化、模型分段计费、双 token 会话、2FA、`provider_model` 等全部现状） | 新建库直接执行 `sql/sqlite.sql`；未标记的历史库按下面「v0 → v1」逐项补齐后标记 v1 |
 | **v2** | 新增 `system_settings` 通用系统配置表 | 非破坏性：执行 [`v2-system-settings.sql`](v2-system-settings.sql)，重跑 `sql/init-data.sql` 写入默认配置与菜单，再将 `schema_meta` 标记为 2 |
+| **v3** | 新增 `files` 图床元数据表与索引 | 非破坏性：执行 [`v3-files.sql`](v3-files.sql)，重跑 `sql/init-data.sql` 补齐菜单/权限/默认配置，再标记 `schema_meta` 为 3 |
+| **v4** | `files` 增加 `filename`（回显文件名） | 非破坏性：执行 [`v4-files-filename.sql`](v4-files-filename.sql)，再把 `schema_meta` 标记为 4 |
 
 ## 升级流程
 

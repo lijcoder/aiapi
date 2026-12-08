@@ -9,6 +9,7 @@ import ApiKeys from '../views/ApiKeys.vue'
 import Usage from '../views/Usage.vue'
 import Profile from '../views/Profile.vue'
 import ChangePassword from '../views/ChangePassword.vue'
+import Files from '../views/Files.vue'
 
 // Admin pages
 import AdminDashboard from '../views/admin/Dashboard.vue'
@@ -20,6 +21,7 @@ import AdminUsage from '../views/admin/Usage.vue'
 import AdminRecharge from '../views/admin/Recharge.vue'
 import AdminLogs from '../views/admin/Logs.vue'
 import AdminSettings from '../views/admin/Settings.vue'
+import AdminFiles from '../views/admin/Files.vue'
 
 const routes = [
   { path: '/login', name: 'Login', component: Login },
@@ -34,6 +36,7 @@ const routes = [
       { path: 'apikeys', name: 'ApiKeys', component: ApiKeys },
       { path: 'models', name: 'Models', component: Models },
       { path: 'recharge', name: 'Recharge', component: Recharge },
+      { path: 'files', name: 'Files', component: Files },
       { path: 'profile', name: 'Profile', component: Profile },
       { path: 'profile/password', name: 'ChangePassword', component: ChangePassword },
       // 管理后台页面
@@ -47,6 +50,7 @@ const routes = [
       { path: 'admin/recharge', name: 'AdminRecharge', component: AdminRecharge },
       { path: 'admin/logs', name: 'AdminLogs', component: AdminLogs },
       { path: 'admin/settings', name: 'AdminSettings', component: AdminSettings },
+      { path: 'admin/files', name: 'AdminFiles', component: AdminFiles },
       // 兜底：/home 不渲染内容，仅触发 Home.vue 的菜单跳转逻辑
       { path: 'home', name: 'HomePlaceholder', component: { render: () => null } }
     ]

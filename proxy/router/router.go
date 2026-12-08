@@ -5,6 +5,7 @@ package router
 import (
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -14,20 +15,26 @@ import (
 	"github.com/lijcoder/aiapi/proxy/types"
 )
 
-// echoResponseWrite 适配 echo 响应写入到 proxy 的 ProxyResponseWrite 接口
-type echoResponseWrite struct {
+// EchoResponseWrite 把 echo 响应适配到 proxy 的 ProxyResponseWrite 接口。
+// 导出给其它本地处理链路复用（如 Anthropic Files API）。
+type EchoResponseWrite struct {
 	e echo.Context
 }
 
-func (w *echoResponseWrite) Header() http.Header {
+// NewEchoResponseWrite 创建 echo 响应适配器。
+func NewEchoResponseWrite(e echo.Context) *EchoResponseWrite {
+	return &EchoResponseWrite{e: e}
+}
+
+func (w *EchoResponseWrite) Header() http.Header {
 	return w.e.Response().Header()
 }
 
-func (w *echoResponseWrite) WriteStatusCode(statusCode int) {
+func (w *EchoResponseWrite) WriteStatusCode(statusCode int) {
 	w.e.Response().WriteHeader(statusCode)
 }
 
-func (w *echoResponseWrite) Write(body []byte) (int, error) {
+func (w *EchoResponseWrite) Write(body []byte) (int, error) {
 	n, err := w.e.Response().Writer.Write(body)
 	if err != nil {
 		return n, err
@@ -43,12 +50,18 @@ func (w *echoResponseWrite) Write(body []byte) (int, error) {
 //     非 GET 的同路径请求不匹配此路由，落回通配路由按转发请求处理
 //   - ANY /:provider/video/generation/*：视频生成（鉴权 + 模型/余额校验 + 改写 + 转发 + 日志）
 //   - ANY /:provider/video/status/*：视频任务状态查询（鉴权 + 转发 + 日志，不校验模型与余额）
+//   - ANY /:provider/:format/v1/files*：本地文件接口（按 format 选协议实现，不转发上游）
 //   - ANY /:provider/image/*：图片生成与编辑（完整链路，含 token 用量与计费；具体端点由路径通配段决定）
 //   - ANY /:provider/:format/*：转发请求，透传到上游 Provider
 func Register(g *echo.Group) {
 	g.GET("/:provider/:format/v1/models", modelsProcess)
 	g.Any("/:provider/video/generation/*", videoGenerationProcess)
 	g.Any("/:provider/video/status/*", videoStatusProcess)
+	// 文件接口：按协议前缀注册，具体路径优先于下面的 directProcess 通配路由。
+	for _, prefix := range parser.FileRoutePrefixes() {
+		g.Any("/:provider/:format/"+prefix, fileProcess)
+		g.Any("/:provider/:format/"+prefix+"/*", fileProcess)
+	}
 	g.Any("/:provider/image/*", imageProcess)
 	g.Any("/:provider/:format/*", directProcess)
 }
@@ -113,7 +126,7 @@ func buildProxyRequest(c echo.Context) (types.ProxyRequest, error) {
 		Path:      c.Param("*"),
 		Body:      bodyBytes,
 		Query:     c.QueryParams(),
-		Writer:    &echoResponseWrite{e: c},
+		Writer:    NewEchoResponseWrite(c),
 		Headers:   c.Request().Header,
 		StartTime: time.Now(),
 		// 框架适配：从 echo 提取标准库 context 注入 proxy 层。
@@ -121,4 +134,42 @@ func buildProxyRequest(c echo.Context) (types.ProxyRequest, error) {
 		// 对接其他框架时，在对应适配层提供同样的 context 即可。
 		Ctx: c.Request().Context(),
 	}, nil
+}
+
+// fileProcess 本地文件接口入口：只做框架适配（method/path/query/headers/multipart），
+// 协议选择、端点解析与文件校验都在 FilePipeline 的 handler 里完成。
+func fileProcess(c echo.Context) error {
+	req, err := buildFileRequest(c)
+	if err != nil {
+		req.ParseErr = err
+	}
+	return proxy.HandleFile(req)
+}
+
+// buildFileRequest 把 echo 请求翻译为文件接口请求：
+// 路径取 /proxy/:provider/:format 之后的部分；上传时统一解析一次 multipart。
+func buildFileRequest(c echo.Context) (types.ProxyFileRequest, error) {
+	provider := c.Param("provider")
+	format := c.Param("format")
+	prefix := "/proxy/" + provider + "/" + format + "/"
+
+	req := types.ProxyFileRequest{
+		Format:    format,
+		Provider:  provider,
+		Method:    c.Request().Method,
+		Path:      strings.TrimPrefix(c.Request().URL.Path, prefix),
+		Query:     c.QueryParams(),
+		Headers:   c.Request().Header,
+		Writer:    NewEchoResponseWrite(c),
+		StartTime: time.Now(),
+		Ctx:       c.Request().Context(),
+	}
+	if c.Request().Method == http.MethodPost {
+		if err := c.Request().ParseMultipartForm(32 << 20); err != nil {
+			return req, err
+		}
+		req.Form = c.Request().MultipartForm.Value
+		req.Files = c.Request().MultipartForm.File
+	}
+	return req, nil
 }

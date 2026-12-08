@@ -40,6 +40,16 @@ func LogFilePath() string {
 	return filepath.Join(LogDir(), "app.log")
 }
 
+// FilesDir 返回图床物理文件目录（物理文件按 sha256 组织，数据库只存索引）。
+func FilesDir() string {
+	return filepath.Join(DataDir, "files")
+}
+
+// FilesTmpDir 返回图床上传临时目录。与正式目录同盘，上传完成后 rename 落盘。
+func FilesTmpDir() string {
+	return filepath.Join(FilesDir(), "tmp")
+}
+
 // ===== 数据库 schema 版本 =====
 //
 // SchemaVersion 是数据库结构的**唯一版本权威**：应用启动时与库里 schema_meta 表记录的版本比对，
@@ -47,7 +57,7 @@ func LogFilePath() string {
 // 改动 schema 时必须同步：
 //   - sql/sqlite.sql 里 schema_meta 的版本行（store 包测试会校验两者一致）
 //   - sql/migrations/ 下新增增量迁移文件，并在 sql/migrations/README.md 登记
-const SchemaVersion = 2
+const SchemaVersion = 4
 
 // ===== 密钥基础设施（跨业务共享）=====
 //

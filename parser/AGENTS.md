@@ -19,7 +19,9 @@
 
 ## 新增协议
 
-1. 在 `parser/` 下新增解析器，实现 `Parser` 接口（`parser/interface.go`），并加编译期断言。
+文件接口按同一思路扩展：在 `parser/file_<协议>.go` 实现 `FileParser`（端点解析、鉴权头、上传字段选择与校验、响应序列化），并在 `GetFileParser` 注册；路由已按 `FileRoutePrefixes` 统一注册，不需要改路由。上传表单的 `Form` / `Files` 由路由层原样传入，字段名（`file` / `files`）由协议在 `ParseUpload` 里自己决定。
+
+1. 在 `parser/` 下新增解析器，实现 `Parser` 接口（`parser/interface.go`），并加编译期断言（现有三个解析器都有）。
 2. 在 `parser/interface.go` 注册，让 `GetParser` 返回它；未实现的 format 显式返回 `nil`，不要返回半成品。
 3. 模型名成对实现：`ParseModel`（提取，供鉴权/计价）与 `ReplaceModel`（替换为上游模型名，供转发）。请求体顶层的实现复用 `parser/util.ReplaceTopLevelModel`；模型名在别处的协议自行处理，并保证**无需改写时原样返回入参 body、字节零变动**。
 4. 用量解析分 `ParseUsage`（非流式）与 `ParseStreamUsage`（流式），都由本协议实现：流式用 `parser/util.EachSSEData` 取 SSE 的 data 载荷，事件结构、字段合并与 `total_tokens` 口径按本协议定义，**不引入跨协议事件结构**。

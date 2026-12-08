@@ -12,6 +12,7 @@
 - **模型名解耦**：对用户可见的模型名与发往上游的模型名分离，同一上游模型可按不同定价映射成多个别名
 - **用量与计费**：记录 input / output / 缓存命中 / 推理 tokens 与首 token、端到端耗时，按可组合的分段规则计费，每笔用量保存计费快照供审计
 - **请求日志**：记录请求参数、响应状态、耗时与错误，管理台可直接查看最近日志
+- **临时图床**：登录用户上传 PNG / JPEG / GIF 拿到随机公开外链，按系统配置的 TTL 过期（默认 24 小时），过期后链接 404、文件每天 02:00 回收
 - **管理台**：接口级权限 + 动态菜单，双 token 登录与可选的 TOTP 两步验证
 
 ## 架构概览
@@ -206,6 +207,22 @@ Anthropic 格式返回 Anthropic 的模型列表结构（`{data:[{type,id,displa
 - **两步验证（2FA）**：在「个人设置」自助开启，扫码绑定后登录需再输验证码；TOTP 密钥加密落库。
 - **权限与菜单**：接口级权限（`role_permission` 按路径授权，`value='*'` 为超管通配）+ 菜单表驱动侧栏；`/self` 后缀为普通用户自助接口。
 
+### 临时图床
+
+「图床」页上传图片后可复制链接或 Markdown，外链形如 `/i/<token>`（配置 `file_host_public_base_url` 后返回绝对地址）。有效期、单图上限、每用户配额、允许类型与总开关都在「系统设置」中调整；过期或手动删除后链接立即 404。
+
+### 文件接口（Anthropic Files API）
+
+文件接口走代理路径，format 决定协议（当前 anthropic，后续 openai/gemini）：
+
+```bash
+curl -X POST https://<host>/proxy/<provider>/anthropic/v1/files -H "x-api-key: sk-..." -F "file=@cat.png"
+```
+
+返回的 `id` 就是外链 URL（需先配置 `file_host_public_base_url`，否则 400）。`GET/DELETE .../v1/files/<id>` 的 `<id>` 可传完整外链、`/i/<token>` 或裸 token；`GET .../<id>/content` 返回文件内容；列表不提供。文件与图床共用 24 小时 TTL 与配额。
+
+`proxy_file_enabled` 是文件接口总开关（默认关闭）；开启后可用，关闭时全部 404。
+
 **完整的接口清单（含请求字段与调用示例）见 [`docs/api.md`](docs/api.md)**；认证、密钥与权限模型见 [`docs/security.md`](docs/security.md)。
 
 ## 配置参考
@@ -256,7 +273,7 @@ curl -X POST http://localhost:8888/manager/providers/create \
 
 ## 部署与运维
 
-数据库为单实例 SQLite，数据目录默认 `~/.aiapi`（`db/`、`logs/`、`keys/` 三个子目录）；公网部署需在前置反代终结 TLS，并**必须转发 `X-Forwarded-Proto`**，否则 refresh cookie 不带 `Secure`。
+数据库为单实例 SQLite，数据目录默认 `~/.aiapi`（`db/`、`logs/`、`keys/`、`files/` 等子目录）；公网部署需在前置反代终结 TLS，并**必须转发 `X-Forwarded-Proto`**，否则 refresh cookie 不带 `Secure`。
 
 升级不会自动迁移：先备份，再按 [`sql/migrations/README.md`](sql/migrations/README.md) 执行缺失的迁移。数据库结构版本记录在 `schema_meta` 表，启动时与二进制比对，**库比二进制旧或新都会拒绝启动**。
 

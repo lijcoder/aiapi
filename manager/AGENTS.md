@@ -6,6 +6,8 @@
 ## 接口形态（硬性）
 
 - **所有接口一律 `POST` + JSON body**，不用路径参数、不用 GET（查询类也用 POST）。
+- **唯一例外**：图床上传 `POST /manager/files/upload/self` 用 `multipart/form-data`（字段 `file`）。它在
+  `manager/handler/file.go` 手写 echo handler——`base.Wrap` 只绑定 JSON，不能复用；失败仍用 `base.Fail` 输出统一 envelope。
 - 响应统一 envelope `{code, msg, data}`：成功 `code=0`；失败 code 非 0，HTTP 状态由 `manager/base/bizcode.go` 的 `BizCode` 决定。handler **不要自己构造响应**，交给 `base.Wrap` / `base.Ok` / `base.Fail`。
 
 ## 业务函数签名

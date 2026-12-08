@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS schema_meta (
 -- 版本行必须幂等写入：存量库允许重跑本文件（store/gate_schema_test.go 的
 -- TestGateSchemaDDLIsIdempotent 会连续执行两次），不要简化成普通 INSERT，否则第二次报 UNIQUE。
 INSERT INTO schema_meta (id, version, applied_at)
-SELECT 1, 2, datetime('now', 'localtime')
+SELECT 1, 4, datetime('now', 'localtime')
 WHERE NOT EXISTS (SELECT 1 FROM schema_meta WHERE id = 1);
 
 CREATE TABLE IF NOT EXISTS system_settings (
@@ -133,6 +133,30 @@ CREATE TABLE IF NOT EXISTS request_logs (
     latency_ms      INTEGER DEFAULT 0,
     created_at      DATETIME DEFAULT (datetime('now', 'localtime'))
 );
+
+-- files：图床文件元数据（物理内容按 sha256 存于 <DataDir>/files/，本表只存索引）
+--
+-- 去重口径：同一 sha256 的物理文件只有一份，上传记录按行独立；
+-- 删除行时只有在没有任何行引用该 sha256 时才删除物理文件。
+-- 过期口径：expires_at 到点后公开访问立即 404；物理文件由每日 02:00 的任务回收。
+CREATE TABLE IF NOT EXISTS files (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    token      TEXT NOT NULL,              -- 公开访问标识：22 字符 base64url 随机值
+    filename   TEXT NOT NULL DEFAULT '',   -- 上传时的原始文件名（Anthropic Files API 回显）
+    sha256     TEXT NOT NULL,              -- 内容哈希（hex），物理文件名
+    ext        TEXT NOT NULL,              -- 规范化扩展名：png/jpg/gif
+    mime       TEXT NOT NULL,
+    size       INTEGER NOT NULL,           -- 字节
+    width      INTEGER NOT NULL DEFAULT 0,
+    height     INTEGER NOT NULL DEFAULT 0,
+    owner_id   INTEGER NOT NULL DEFAULT 0, -- 上传用户 users.id
+    expires_at DATETIME NOT NULL,          -- 过期时刻；到点后公开访问 404
+    created_at DATETIME DEFAULT (datetime('now', 'localtime'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_files_token ON files(token);
+CREATE INDEX IF NOT EXISTS idx_files_sha256 ON files(sha256);
+CREATE INDEX IF NOT EXISTS idx_files_owner ON files(owner_id);
+CREATE INDEX IF NOT EXISTS idx_files_expires ON files(expires_at);
 
 CREATE TABLE IF NOT EXISTS models (
     id                    INTEGER PRIMARY KEY AUTOINCREMENT,

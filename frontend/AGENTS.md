@@ -9,7 +9,7 @@
 
 | 目的 | 命令 |
 |------|------|
-| 开发 | `make dev-ui`（端口 3000，Vite 只代理 `/manager` 到 8887，**不代理 `/proxy`**） |
+| 开发 | `make dev-ui`（端口 3000，Vite 代理 `/manager` 与图床 `/i` 到 8887，**不代理 `/proxy`**） |
 | 发布 | `make build-all`（先 `npm run build` 再 `go build`） |
 
 改前端源码后不跑 `make build-all`，二进制里仍是旧 UI。注意仓库只跟踪 `frontend/dist/index.html`，`assets/` 不入库——全新 clone 直接 `make build` 会白屏。

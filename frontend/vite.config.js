@@ -6,7 +6,8 @@ export default defineConfig({
   server: {
     port: 3000,
     proxy: {
-      '/manager': 'http://localhost:8887'
+      '/manager': 'http://localhost:8887',
+      '/i': 'http://localhost:8887'
     }
   },
   build: {

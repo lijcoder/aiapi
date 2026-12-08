@@ -25,6 +25,7 @@ var (
 	CodeUnauthorized        = BizCode{1002, 401}
 	CodeModelNotFound       = BizCode{1003, 404}
 	CodeInsufficientBalance = BizCode{1004, 402}
+	CodeBadRequest          = BizCode{1005, 400}
 )
 
 const InternalServerError = "internal server error"
