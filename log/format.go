@@ -1,17 +1,20 @@
 package log
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"log/slog"
 	"runtime"
 	"strings"
+	"sync"
 )
 
 // Formatter 输出格式化的日志
 // 格式: 2026-07-16 12:46:57.341 [INFO]  store/store.go:45 > msg  - key=value
 type Formatter struct {
+	mu    sync.Mutex
 	w     io.Writer
 	level slog.Level
 }
@@ -25,6 +28,7 @@ func (h *Formatter) Enabled(_ context.Context, level slog.Level) bool {
 }
 
 func (h *Formatter) Handle(_ context.Context, r slog.Record) error {
+	var buf bytes.Buffer
 	time := r.Time.Format("2006-01-02 15:04:05.000")
 	level := r.Level.String()
 
@@ -41,17 +45,18 @@ func (h *Formatter) Handle(_ context.Context, r slog.Record) error {
 		}
 	}
 
-	_, err := fmt.Fprintf(h.w, "%s [%s]%s %s", time, level, source, r.Message)
-	if err != nil {
-		return err
-	}
-
+	fmt.Fprintf(&buf, "%s [%s]%s %s", time, level, source, r.Message)
 	r.Attrs(func(a slog.Attr) bool {
-		fmt.Fprintf(h.w, "  - %s=%v", a.Key, a.Value.Any())
+		fmt.Fprintf(&buf, "  - %s=%v", a.Key, a.Value.Any())
 		return true
 	})
+	fmt.Fprintln(&buf)
 
-	_, err = fmt.Fprintln(h.w)
+	// 一条日志先完整格式化到缓冲，再一次性写出；并用互斥锁串行化，
+	// 避免并发日志的字段块在同一个 writer 上交错成一行。
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	_, err := h.w.Write(buf.Bytes())
 	return err
 }
 
