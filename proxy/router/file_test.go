@@ -254,6 +254,19 @@ func TestFileProxySwitch(t *testing.T) {
 	// 上传、查询元数据、下载内容、删除全部 404
 	if rec := doUpload(t, e, routeTestKey); rec.Code != http.StatusNotFound {
 		t.Fatalf("upload when disabled = %d, want 404 (body=%s)", rec.Code, rec.Body.String())
+	} else {
+		var body struct {
+			Type  string `json:"type"`
+			Error struct {
+				Type string `json:"type"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode disabled body: %v", err)
+		}
+		if body.Type != "error" || body.Error.Type != "not_found_error" {
+			t.Fatalf("disabled error body = %+v", body)
+		}
 	}
 	if rec := doRequest(e, http.MethodGet, path, routeTestKey); rec.Code != http.StatusNotFound {
 		t.Fatalf("retrieve when disabled = %d, want 404", rec.Code)
