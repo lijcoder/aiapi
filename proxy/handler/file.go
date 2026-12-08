@@ -18,8 +18,7 @@ import (
 // ParseFileRequest 提取 API Key 并按当前协议解析文件端点与操作。
 func ParseFileRequest(ctx *types.FileContext) {
 	if ctx.ParseErr != nil {
-		slog.Error("[FileAPI] parse multipart failed", "format", ctx.Format, "err", ctx.ParseErr)
-		setFileError(ctx, types.CodeBadRequest, "invalid multipart form")
+		setFileErrorCause(ctx, types.CodeBadRequest, "invalid multipart form", ctx.ParseErr)
 		return
 	}
 	if ctx.P == nil {
@@ -107,13 +106,13 @@ func uploadFile(ctx *types.FileContext, svc *service.FileHostService) {
 		return
 	}
 	if base == "" {
-		setFileError(ctx, types.CodeBadRequest, "service unavailable")
+		setFileErrorCause(ctx, types.CodeBadRequest, "service unavailable", service.ErrFileHostBaseURLMissing)
 		return
 	}
 
 	f, err := fileHeader.Open()
 	if err != nil {
-		setFileError(ctx, types.CodeBadRequest, "read upload failed")
+		setFileErrorCause(ctx, types.CodeBadRequest, "read upload failed", err)
 		return
 	}
 	defer f.Close()
@@ -125,7 +124,7 @@ func uploadFile(ctx *types.FileContext, svc *service.FileHostService) {
 	}
 	url, err := svc.RequirePublicURL(item.Token)
 	if err != nil {
-		setFileError(ctx, types.CodeBadRequest, "service unavailable")
+		setFileErrorCause(ctx, types.CodeBadRequest, "service unavailable", err)
 		return
 	}
 	body, err := ctx.P.FormatFile(toFileItem(item, url))
@@ -145,7 +144,7 @@ func retrieveFile(ctx *types.FileContext, svc *service.FileHostService) {
 	}
 	url, err := svc.RequirePublicURL(item.Token)
 	if err != nil {
-		setFileError(ctx, types.CodeBadRequest, "service unavailable")
+		setFileErrorCause(ctx, types.CodeBadRequest, "service unavailable", err)
 		return
 	}
 	body, err := ctx.P.FormatFile(toFileItem(item, url))
@@ -191,7 +190,7 @@ func deleteFile(ctx *types.FileContext, svc *service.FileHostService) {
 	}
 	url, err := svc.RequirePublicURL(item.Token)
 	if err != nil {
-		setFileError(ctx, types.CodeBadRequest, "service unavailable")
+		setFileErrorCause(ctx, types.CodeBadRequest, "service unavailable", err)
 		return
 	}
 	if err := svc.Delete(item.ID, ctx.UserID); err != nil {
@@ -251,13 +250,13 @@ func genericFileError(status int, message string) []byte {
 func mapFileUploadError(ctx *types.FileContext, err error) {
 	switch {
 	case errors.Is(err, service.ErrFileHostDisabled):
-		setFileError(ctx, types.CodeBadRequest, "file host disabled")
+		setFileErrorCause(ctx, types.CodeBadRequest, "file host disabled", err)
 	case errors.Is(err, service.ErrFileTooLarge):
-		setFileError(ctx, types.CodeBadRequest, "file too large")
+		setFileErrorCause(ctx, types.CodeBadRequest, "file too large", err)
 	case errors.Is(err, service.ErrFileUnsupported):
-		setFileError(ctx, types.CodeBadRequest, "unsupported image type")
+		setFileErrorCause(ctx, types.CodeBadRequest, "unsupported image type", err)
 	case errors.Is(err, service.ErrFileQuotaExceeded):
-		setFileError(ctx, types.CodeBadRequest, "storage quota exceeded")
+		setFileErrorCause(ctx, types.CodeBadRequest, "storage quota exceeded", err)
 	default:
 		slog.Error("[FileAPI] upload failed", "err", err)
 		setFileError(ctx, types.CodeUnknown, types.InternalServerError)
@@ -274,17 +273,25 @@ func mapFileOpError(ctx *types.FileContext, err error) {
 }
 
 func setFileError(ctx *types.FileContext, code types.BizCode, msg string) {
+	setFileErrorCause(ctx, code, msg, nil)
+}
+
+func setFileErrorCause(ctx *types.FileContext, code types.BizCode, msg string, cause error) {
 	ctx.Err = errors.New(msg)
 	ctx.Code = code
 	ctx.ErrorMessage = msg
 	if code == types.CodeBadRequest {
-		slog.Warn("[FileAPI] bad request",
+		args := []any{
 			"format", ctx.Format,
 			"provider", ctx.ProviderType,
 			"method", ctx.Method,
 			"path", ctx.Path,
 			"message", msg,
-		)
+		}
+		if cause != nil {
+			args = append(args, "err", cause)
+		}
+		slog.Warn("[FileAPI] bad request", args...)
 	}
 }
 
