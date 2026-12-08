@@ -63,8 +63,8 @@ func TestSettingHandlers(t *testing.T) {
 	if bizErr != nil {
 		t.Fatalf("ListSettings: %+v", bizErr)
 	}
-	if len(items) != 2 {
-		t.Fatalf("len(items) = %d, want 2", len(items))
+	if len(items) != len(constant.BuiltinSettings) {
+		t.Fatalf("len(items) = %d, want %d (all builtin settings)", len(items), len(constant.BuiltinSettings))
 	}
 
 	// 正常更新

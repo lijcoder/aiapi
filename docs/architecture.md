@@ -30,6 +30,7 @@
 | 业务处理层（proxy） | 单一职责的 handler | `proxy/handler/*.go` |
 | 协议解析层 | 各厂商请求/响应解析、Key 提取、模型名读写 | `parser/*.go`、`parser/util/` |
 | 后台管理层 | 后端给前端的接口入口，只做 HTTP 适配 | `manager/handler/*.go` |
+| 图床公开访问 | 无鉴权读图 `GET /i/:token`，必须注册在 SPA fallback 之前 | `filehost/` |
 | 后台中间件层 | 登录态校验、接口级权限判定、登录态注入 | `manager/middleware/*.go` |
 | 后台基础设施层 | 分页类型、响应封装、业务码、`base.Wrap`、密钥加载、登录态 context | `manager/base/*.go` |
 | 业务服务层 | 跨 handler 复用逻辑、多表事务编排、跨 Store 组装、业务判断，不依赖 echo | `service/*.go` |
@@ -191,7 +192,7 @@ constant / log：最底层，谁都可以依赖；它们不反向依赖任何业
 |--------|------|------|
 | `WriteTimeout` 保持 `0` | `main.go` | 它是"请求头读完 → 响应写完"的总死线，任何固定值都会切断长 SSE 流 |
 | 上游 client 不设 `Timeout`/`ResponseHeaderTimeout` | `proxy/handler/forward.go` | LLM 慢模型可能数分钟才吐第一个 token，固定死线会误杀健康长流；连接生命周期由请求 context 控制（客户端断开即取消）。只对建连/TLS 握手设超时 |
-| `ReadTimeout` 10s / `ReadHeaderTimeout` 2s / `IdleTimeout` 90s | `main.go` | 只约束读取阶段，不影响响应流 |
+| `ReadTimeout` 30s / `ReadHeaderTimeout` 2s / `IdleTimeout` 90s | `main.go` | 只约束读取阶段，不影响响应流；30s 为图床上传放宽 |
 | `BodyLimit` 30M | `framework/echo.go` | 全局请求体上限，加大需评估内存与转发行为 |
 | 应用不自动建库、不自动迁移 | `store/driver/sqlite.go` | DB 文件不存在直接报错；须先手工执行 `sql/sqlite.sql`（+ `sql/init-data.sql`） |
 | 客户端请求头不转发 | `proxy/handler/config.go` + `forward.go` | 上游请求头只取 `providers.config.headers`（含 `Content-Type`）；`config.domain` 不带尾斜杠，否则拼出 `//v1/...` |

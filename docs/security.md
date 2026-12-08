@@ -20,6 +20,10 @@
 
 ## 3. 登录态：双 token 机制
 
+### 2.1 图床公开读
+
+`GET /i/:token` 不挂任何鉴权中间件，访问凭据是不可枚举的随机 token（16 字节随机数的 base64url）。token 泄露即可在有效期内读取图片；过期（默认 24 小时）或删除后立即 404。不要把它当私有文件存储使用。
+
 参数（TTL、cookie 名、token 字节数）定义在 `manager/base/constant.go`，会话业务封装在 `service` 的 `SessionService`：
 
 - **access JWT**：HS256 自实现，无状态短时效，经 `Authorization: Bearer` 头传递，前端存内存（不落 localStorage）。

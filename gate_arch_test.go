@@ -62,8 +62,8 @@ var bannedImports = []bannedImport{
 	{
 		dir:        "manager/handler",
 		prefixes:   []string{"github.com/labstack/echo"},
-		reason:     "manager handler 只做 HTTP 适配，框架细节由 base.Wrap 承担；仅登录相关接口需要直接读写 cookie",
-		allowFiles: []string{"login.go"},
+		reason:     "manager handler 只做 HTTP 适配，框架细节由 base.Wrap 承担；仅登录与 multipart 文件上传需要直接操作请求",
+		allowFiles: []string{"login.go", "file.go"},
 	},
 }
 
@@ -78,6 +78,11 @@ func TestGatePackageDependencies(t *testing.T) {
 			}
 			for _, file := range files {
 				name := filepath.Base(file)
+				// 测试文件需要直接构造框架对象（如 echo.Context）来覆盖 handler 的失败路径，
+				// 不构成生产代码的依赖方向，因此不参与本规则。
+				if strings.HasSuffix(name, "_test.go") {
+					continue
+				}
 				if contains(rule.allowFiles, name) {
 					continue
 				}

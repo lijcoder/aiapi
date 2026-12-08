@@ -160,6 +160,21 @@ type RequestLog struct {
 	CreatedAt      time.Time `db:"created_at" json:"created_at"`
 }
 
+// File 图床文件元数据（物理内容按 sha256 存放于数据目录，本表只存索引）
+type File struct {
+	ID        int64     `db:"id" json:"id"`
+	Token     string    `db:"token" json:"token"`
+	Sha256    string    `db:"sha256" json:"sha256"`
+	Ext       string    `db:"ext" json:"ext"`
+	Mime      string    `db:"mime" json:"mime"`
+	Size      int64     `db:"size" json:"size"`
+	Width     int       `db:"width" json:"width"`
+	Height    int       `db:"height" json:"height"`
+	OwnerID   int64     `db:"owner_id" json:"owner_id"`
+	ExpiresAt time.Time `db:"expires_at" json:"expires_at"`
+	CreatedAt time.Time `db:"created_at" json:"created_at"`
+}
+
 // RechargeRecord 充值记录
 type RechargeRecord struct {
 	ID            int64     `db:"id" json:"id"`

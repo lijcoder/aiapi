@@ -41,6 +41,9 @@
 | `POST /manager/apikeys/models/set/self` | 设置模型策略。body `{api_key_id, model_policy: all\|whitelist, model_ids}` |
 | `POST /manager/usage/stats/self` | 用量统计。body `{mode, start_date, end_date, api_key_id?, model?, provider?, group_by?}` |
 | `POST /manager/usage/filters/self` | 筛选选项（用过的 Key / 模型 / Provider） |
+| `POST /manager/files/upload/self` | 上传图片（`multipart/form-data`，字段 `file`；仅 png/jpeg/gif，按系统配置的 TTL 过期） |
+| `POST /manager/files/list/self` | 自己的图床文件（分页），返回已用字节、配额与默认有效期 |
+| `POST /manager/files/delete/self` | 删除自己的图片。body `{id}` |
 | `POST /manager/profile/update/self` | 改资料。body `{name, email}` |
 | `POST /manager/profile/password/self` | 改密码。body `{old_password, new_password}` |
 | `POST /manager/2fa/setup/self` | 生成 TOTP 密钥与二维码（不落库），返回 setup 票据 |
@@ -75,6 +78,8 @@
 | `POST /manager/apikeys/reveal` | 查看 Key 明文。body `{id}` |
 | `POST /manager/apikeys/models/get` | 查模型策略。body `{api_key_id}` |
 | `POST /manager/apikeys/models/set` | 设置模型策略。body `{api_key_id, model_policy, model_ids}` |
+| `POST /manager/files/list` | 全部图床文件（分页）。body `{user_id?, page, page_size}`；`user_id` 为空查全部 |
+| `POST /manager/files/delete` | 删除指定图片。body `{id}` |
 | `POST /manager/recharge` | 给指定用户充值。body `{userId, amount, remark}` |
 | `POST /manager/recharge/records` | 指定用户充值流水（分页）。body `{userId}` |
 | `POST /manager/recharge/records/list` | 全平台充值流水（分页，body `{keyword}`） |

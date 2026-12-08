@@ -348,3 +348,43 @@ export function updateSystemSetting(key, value) {
   return request('/settings/update', { key, value })
 }
 
+// ===== 图床 =====
+
+// 上传是 multipart，不能复用 request()（它固定按 JSON 发 body）。
+// 401 且 access 过期时同样刷新一次后重试。
+async function requestMultipart(path, form) {
+  const authHeaders = () => (accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
+  let resp = await fetch(`${BASE}${path}`, { method: 'POST', headers: authHeaders(), body: form })
+  if (resp.status === 401) {
+    const data = await resp.json().catch(() => ({}))
+    if (data.code === CODE_TOKEN_EXPIRED) {
+      await doRefresh()
+      resp = await fetch(`${BASE}${path}`, { method: 'POST', headers: authHeaders(), body: form })
+    }
+  }
+  const data = await resp.json()
+  if (data.code) throw { code: data.code, msg: data.msg, status: resp.status }
+  return data.data
+}
+
+export function uploadFile(file) {
+  const form = new FormData()
+  form.append('file', file)
+  return requestMultipart('/files/upload/self', form)
+}
+
+export function listMyFiles(page = 1, pageSize = 20) {
+  return request('/files/list/self', { page, page_size: pageSize })
+}
+
+export function deleteMyFile(id) {
+  return request('/files/delete/self', { id })
+}
+
+export function listAllFiles(params) {
+  return request('/files/list', params)
+}
+
+export function deleteFileAdmin(id) {
+  return request('/files/delete', { id })
+}

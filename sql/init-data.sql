@@ -32,7 +32,10 @@ INSERT OR IGNORE INTO role_permission (role_id, entity, action, value) VALUES
   (2, 'API', '*', '/manager/2fa/confirm/self'),
   (2, 'API', '*', '/manager/2fa/disable/self'),
   (2, 'API', '*', '/manager/usage/stats/self'),
-  (2, 'API', '*', '/manager/usage/filters/self');
+  (2, 'API', '*', '/manager/usage/filters/self'),
+  (2, 'API', '*', '/manager/files/upload/self'),
+  (2, 'API', '*', '/manager/files/list/self'),
+  (2, 'API', '*', '/manager/files/delete/self');
 
 -- 建菜单
 INSERT OR IGNORE INTO menus (id, parent_id, name, path, sort_order) VALUES
@@ -50,6 +53,9 @@ INSERT OR IGNORE INTO menus (id, parent_id, name, path, sort_order) VALUES
   (11, 0, '个人设置',     '/profile',          11),
   (12, 0, '接口文档',     '/docs',             12),
   (13, 0, '系统设置',     '/admin/settings',   13);
+INSERT OR IGNORE INTO menus (id, parent_id, name, path, sort_order) VALUES
+  (14, 0, '图床',         '/files',            10),
+  (15, 0, '图床管理',     '/admin/files',      14);
 
 -- 存量库升级（种子是 INSERT OR IGNORE，改名与删除不会自动生效，升级后需手工执行一次）：
 --   UPDATE menus SET name='模型管理' WHERE id=8;   -- 原「模型定价」
@@ -59,15 +65,21 @@ INSERT OR IGNORE INTO menus (id, parent_id, name, path, sort_order) VALUES
 -- 分配菜单给角色
 -- admin 角色（id=1）→ 全部菜单
 INSERT OR IGNORE INTO role_menus (role_id, menu_id) VALUES
-  (1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (1, 6), (1, 7), (1, 8), (1, 9), (1, 10), (1, 11), (1, 12), (1, 13);
+  (1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (1, 6), (1, 7), (1, 8), (1, 9), (1, 10), (1, 11), (1, 12), (1, 13), (1, 14), (1, 15);
 -- user 角色（id=2）→ 自助菜单
 INSERT OR IGNORE INTO role_menus (role_id, menu_id) VALUES
-  (2, 1), (2, 2), (2, 3), (2, 4), (2, 11), (2, 12);
+  (2, 1), (2, 2), (2, 3), (2, 4), (2, 11), (2, 12), (2, 14);
 
 -- 系统配置默认值
 INSERT OR IGNORE INTO system_settings (skey, svalue, value_type, description) VALUES
   ('request_log_enabled', 'false', 'bool', '是否记录代理请求日志（request_logs 表）'),
-  ('cache_sync_keys', '["request_log_enabled"]', 'json', '需要按需定时同步到本地缓存的系统配置 Key 列表');
+  ('cache_sync_keys', '["request_log_enabled"]', 'json', '需要按需定时同步到本地缓存的系统配置 Key 列表'),
+  ('file_host_enabled', 'true', 'bool', '是否允许登录用户上传图片到临时图床'),
+  ('file_host_ttl_hours', '24', 'int', '图床图片有效期（小时），过期后公开链接立即 404'),
+  ('file_host_max_size_mb', '10', 'int', '图床单图大小上限（MB）'),
+  ('file_host_user_quota_mb', '1024', 'int', '图床每用户未过期图片的总容量上限（MB），0 为不限制'),
+  ('file_host_public_base_url', '', 'string', '图床外链前缀；留空返回相对路径 /i/<token>'),
+  ('file_host_allowed_mimes', '["image/png","image/jpeg","image/gif"]', 'json', '图床允许上传的 MIME 列表');
 
 -- 建管理员账号并分配角色（password 用 bcrypt 生成，替换 <bcrypt-hash>）
 -- INSERT INTO users (name, account, password, unlimited, enabled) VALUES ('管理员', 'admin', '<bcrypt-hash>', 1, 1);

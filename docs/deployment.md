@@ -8,6 +8,7 @@
 <数据目录>/                     # 默认 ~/.aiapi
 ├── db/aiapi.db                # SQLite（WAL，busy_timeout=5000）；应用不自动创建，须手工初始化
 ├── logs/app.log               # 应用日志（同时输出 stdout）
+├── files/                     # 图床物理文件（按 sha256 两级目录组织）；每天 02:00 清理过期文件
 └── keys/
     ├── jwt.key                # 签名密钥（0600）
     └── crypto.key             # 加密密钥（0600）
@@ -60,7 +61,7 @@ server {
 sqlite3 ~/.aiapi/db/aiapi.db ".backup '/backup/aiapi-$(date +%F).db'"
 ```
 
-备份后建议验证一次可读（`PRAGMA integrity_check;`）。**不要把 `keys/` 一起备份**：密钥与数据分离存放，丢失密钥会导致密文字段永久无法解密。
+备份后建议验证一次可读（`PRAGMA integrity_check;`）。**不要把 `keys/` 一起备份**：密钥与数据分离存放，丢失密钥会导致密文字段永久无法解密。图床文件在 `files/` 下，与数据库分开备份时需一并保留，否则记录会指向不存在的文件。
 
 ## 升级
 

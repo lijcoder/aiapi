@@ -27,6 +27,8 @@
 
 ## 认证与权限
 
+- **file token**：图床文件的公开访问标识，16 字节随机数的 base64url（22 字符）。它不是 API Key、不参与鉴权，只用于 `GET /i/:token` 查文件；过期或删除后同一 token 永久 404。
+
 **API Key** — 调用代理接口的凭证（`sk-` + 64 hex）。库里存三份：`key_hash`（SHA-256，鉴权比对）、`key_enc`（AES-256-GCM 密文，可还原查看）、`key_show`（展示串 `sk-abc****xyz`）。**与上游凭证无关**——上游 key 配在 `provider.config.headers` 里。
 
 **上游凭证** — 转发时发给上游的鉴权头，只来自 `providers.config.headers`（客户端请求头不转发）。常见形态是 OpenAI 的 `Authorization`、Anthropic 的 `x-api-key`。

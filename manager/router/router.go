@@ -41,6 +41,13 @@ func Register(g *echo.Group) {
 	g.POST("/usage/stats/self", base.Wrap(handler.UsageStatsSelf))
 	g.POST("/usage/filters/self", base.Wrap(handler.UsageFiltersSelf))
 
+	// 图床（临时文件托管）：上传为 multipart，其余为 JSON
+	g.POST("/files/upload/self", handler.UploadFileSelf)
+	g.POST("/files/list/self", base.Wrap(handler.ListFilesSelf))
+	g.POST("/files/delete/self", base.Wrap(handler.DeleteFileSelf))
+	g.POST("/files/list", base.Wrap(handler.ListFilesAdmin))
+	g.POST("/files/delete", base.Wrap(handler.DeleteFileAdmin))
+
 	// 个人设置
 	g.POST("/profile/update/self", base.Wrap(handler.UpdateProfileSelf))
 	g.POST("/profile/password/self", base.Wrap(handler.UpdatePasswordSelf))
