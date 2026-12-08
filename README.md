@@ -18,11 +18,11 @@
 ## 架构概览
 
 ```
-                    ┌────────────────────────────┐
- 客户端 ──────────▶ │  /proxy/:provider/:format/* │
- (OpenAI/Anthropic/ │         Echo v4            │
-  Responses)        └─────────────┬──────────────┘
-                                  ▼
+                    ┌──────────────────────────────────┐
+ 客户端 ──────────▶ │ /proxy/:provider/<协议>/<全路径> │
+ (OpenAI/Anthropic/ │             Echo v4              │
+  Responses)        └───────────────┬──────────────────┘
+                                    ▼
                      Pipeline: ParseRequest → AuthKey → AuthModel
                      → BudgetCheck → LoadConfig → RewriteModel
                      → Forward → ParseUsage → Record (+ Log)
@@ -34,14 +34,14 @@
 
 ### 支持的协议
 
-| `:format` | 说明 | 客户端鉴权头 | 上游端点 |
-|-----------|------|--------------|----------|
-| `openai` | OpenAI Chat Completions 兼容格式 | `Authorization: Bearer <key>` | 由 URL 通配段决定，如 `v1/chat/completions` |
-| `anthropic` | Anthropic Messages 格式 | `x-api-key: <key>`（也接受 `Authorization`） | 如 `v1/messages` |
-| `openai-responses` | OpenAI Responses API 格式 | `Authorization: Bearer <key>` | 如 `v1/responses` |
-| `video-generation` | 通用视频生成任务格式（经 `/proxy/:provider/video/generation/*` 与 `/proxy/:provider/video/status/*` 路由进入，无 token 用量/计费） | `Authorization: Bearer <key>` | 由 URL 通配段决定 |
-| `image-generation` | MiniMax 图片生成/编辑格式（经 `/proxy/:provider/image/*` 路由进入，按响应 token 用量计费） | `Authorization: Bearer <key>` | 由 URL 通配段决定，如 `v1/images/generations` |
-| `gemini` | **未实现**：解析器返回 `nil`，请求最终以 401 `missing api key` 失败 | — | — |
+| `:format` | 说明 | 客户端鉴权 | 路径（`/proxy/:provider/` 之后） |
+|-----------|------|----------|------|
+| `openai` | OpenAI Chat Completions | Bearer | `v1/chat/completions`、`v1/models` |
+| `anthropic` | Anthropic Messages | `x-api-key`（也接受 Bearer） | `v1/messages`、`v1/models`、`v1/files` |
+| `openai-responses` | OpenAI Responses | Bearer | `v1/responses`、`v1/models` |
+| `video-generation` | 视频任务（不计 token） | Bearer | `video-generation/v1/videos`、`video-generation/v1/video/generations/:taskID` |
+| `image-generation` | 图片生成/编辑（按 token 计费） | Bearer | `image-generation/v1/images/generations`、`image-generation/v1/images/edits` |
+| `gemini` | **未实现且未登记路由** | — | 404 |
 
 > 分层、边界、事务与并发语义见 [`docs/architecture.md`](docs/architecture.md)；领域词见 [`docs/glossary.md`](docs/glossary.md)；接入新协议见 [`parser/AGENTS.md`](parser/AGENTS.md)。
 
@@ -64,7 +64,7 @@ make build          # 只编译后端，复用本地已有的 frontend/dist
 
 产物是当前目录下的 `./aiapi`（管理台前端通过 `go:embed` 嵌入）。
 
-> ⚠️ 仓库只跟踪 `frontend/dist/index.html`，`assets/` 与 `favicon.svg` 都不入库。**全新 clone 后直接 `make build`，二进制里的管理台会因为静态资源缺失而白屏**（请求 JS/CSS 会落到 SPA fallback 返回 HTML）。首次构建与部署请用 `make build-all`。
+> ⚠️ `frontend/dist/assets` 不入库，全新 clone 必须用 `make build-all`，否则管理台白屏（JS/CSS 落到 SPA fallback 返回 HTML）。
 
 ### 3. 初始化数据库
 
@@ -125,17 +125,21 @@ curl http://localhost:8888/proxy/<provider>/openai/v1/chat/completions \
 
 ### 路由与鉴权
 
+代理入口是**显式全路径白名单**（[`proxy/router/router.go`](proxy/router/router.go)）：未登记路径统一返回
+`404 {"error":{"message":"not found"}}`，不鉴权、不访问上游、不写 `request_logs`。路径：
+
 ```
-ANY /proxy/:provider/:format/*
-GET /proxy/:provider/:format/v1/models
-ANY /proxy/:provider/video/generation/*
-ANY /proxy/:provider/video/status/*
-ANY /proxy/:provider/image/*
+openai            v1/chat/completions、v1/models
+openai-responses  v1/responses、v1/models
+anthropic         v1/messages、v1/models、v1/files[/<id>[/content]]
+image-generation  v1/images/generations、v1/images/edits
+video-generation  v1/videos、v1/video/generations/:taskID
 ```
 
 - `:provider`：Provider 的 `type`（管理台配置的唯一标识，如 `openai`）
-- `:format`：客户端协议格式，见[支持的协议](#支持的协议)
-- `*`：转发到上游的路径。上游完整 URL = `Provider.config.domain` + `/` + 该路径，因此 `domain` 不要以 `/` 结尾
+- 文件 ID：裸 token、`file_<token>` 或完整外链（可含 `/`，无需编码）
+- 每个入口只接受登记的方法；未支持的方法不会转发
+- 上游完整 URL = `Provider.config.domain` + `/` + `:provider` 之后的路径，因此 `domain` 不要以 `/` 结尾
 
 鉴权头按协议不同（见上表）：`openai` / `openai-responses` 用 `Authorization: Bearer <API Key>`，`anthropic` 用 `x-api-key`。这里传的是 **aiapi 签发的 Key**，不是上游 Key。
 
@@ -160,7 +164,7 @@ curl http://localhost:8888/proxy/openai/openai-responses/v1/responses \
   -d '{"model":"gpt-4o","input":"hi","stream":false}'
 
 # 图片生成（MiniMax 协议；编辑把末段换成 v1/images/edits 并加 images 数组）
-curl http://localhost:8888/proxy/minimax/image/v1/images/generations \
+curl http://localhost:8888/proxy/minimax/image-generation/v1/images/generations \
   -H "Authorization: Bearer <key>" -H "Content-Type: application/json" \
   -d '{"model":"MiniMax-H3-Image","prompt":"a cat","n":1}'
 ```
@@ -210,13 +214,15 @@ Anthropic 按自己的列表结构输出，`openai-responses` 沿用 OpenAI 形�
 
 ### 文件接口（Anthropic Files API）
 
-文件接口走代理路径，format 决定协议（当前 anthropic，后续 openai/gemini）：
+文件接口走代理路径，当前只登记 `anthropic`（`openai` / `gemini` 文件协议未实现，路径 404）：
 
 ```bash
 curl -X POST https://<host>/proxy/<provider>/anthropic/v1/files -H "x-api-key: sk-..." -F "file=@cat.png"
 ```
 
-返回的 `id` 就是外链 URL（需先配置 `file_host_public_base_url`，否则 400）。`GET/DELETE .../v1/files/<id>` 的 `<id>` 可传完整外链、`/i/<token>` 或裸 token；`GET .../<id>/content` 返回文件内容；列表不提供。文件与图床共用 24 小时 TTL 与配额。
+返回的 `id` 是外链 URL（需先配置 `file_host_public_base_url`，否则 400）。路径参数可传裸 token、
+`file_<token>` 或完整外链（含 `/`，无需编码）；`GET .../<id>/content` 下载内容，列表不提供；
+文件与图床共用 TTL 与配额。
 
 `proxy_file_enabled` 是文件接口总开关（默认关闭）；开启后可用，关闭时全部 404。
 
@@ -249,20 +255,13 @@ Provider 决定请求转发到哪里。`config.headers` 是**唯一**发往上�
 curl -X POST http://localhost:8888/manager/providers/create \
   -H "Authorization: Bearer <access_token>" \
   -H 'Content-Type: application/json' \
-  -d '{
-    "type": "openai",
-    "domain": "https://api.openai.com",
-    "headers": {
-      "Authorization": ["Bearer sk-xxxxxxxx"],
-      "Content-Type": ["application/json"]
-    }
-  }'
+  -d '{"type":"openai","domain":"https://api.openai.com","headers":{"Authorization":["Bearer sk-xxxx"],"Content-Type":["application/json"]}}'
 ```
 
 | 字段 | 说明 |
 |------|------|
 | `type` | Provider 唯一标识，即 URL 中的 `:provider`；创建后不可改 |
-| `domain` | 上游基础域名，**不要以 `/` 结尾**（上游 URL = `domain` + `/` + 通配路径） |
+| `domain` | 上游基础域名，**不要以 `/` 结尾**（上游 URL = `domain` + `/` + 路由表路径） |
 | `headers` | 转发到上游的请求头，值为字符串数组 |
 | `enabled` | 是否启用（管理台可切换） |
 
@@ -284,7 +283,8 @@ curl -X POST http://localhost:8888/manager/providers/create \
 - **请求体上限 30 MB**：单个请求 body 超过 30,000,000 字节直接返回 413 `{"message":"Request Entity Too Large"}`，被拦的请求不进入代理链路、不写请求日志；body 还须在 10 秒内传完（服务端读超时），超大请求请拆分
 - **图片接口限制**：仅 JSON 请求体，参考图用公网 URL；耗时可达 600 秒，客户端超时要放宽；接口非幂等，重试会重复计费
 - **余额并发可透支**：先放行后扣费，高并发下余额可能变为负值
-- **Gemini 协议未实现**：`format=gemini` 的请求会被拒绝（表现为 401 `missing api key`）
+- **Gemini 与 openai/gemini 文件协议未实现**：相关路由未登记，统一 404
+- **代理入口是白名单**：只有路由表列出的路径可用；视频/图片自定义路径须先在 `proxy/router/router.go` 登记
 - **模型的上限与模态字段不参与校验**：`max_context_tokens`、`max_completion_tokens`、`supports_*` 目前只用于配置与展示
 - **无 CI**：测试与构建需本地执行 `make check` / `make build`
 

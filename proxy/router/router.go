@@ -1,5 +1,8 @@
 // Package router 注册反向代理的 HTTP 路由，是代理链路的 echo 框架适配层
 // （与 manager/router 同构：路由在业务自己的包下配置，framework 只建路由组）。
+//
+// 入口使用显式全路径白名单（见下方 proxyRoutes）：只有登记过的 method + path
+// 才会进入代理链路，未识别地址统一返回 404，不再把任意路径透传到上游。
 package router
 
 import (
@@ -45,85 +48,18 @@ func (w *EchoResponseWrite) Write(body []byte) (int, error) {
 	return n, nil
 }
 
-// Register 在已建好的 /proxy group 上注册代理路由。
-//   - GET /:provider/:format/v1/models：模型列表元数据端点（具体路由，静态段优先于通配符 *），
-//     非 GET 的同路径请求不匹配此路由，落回通配路由按转发请求处理
-//   - ANY /:provider/video/generation/*：视频生成（鉴权 + 模型/余额校验 + 改写 + 转发 + 日志）
-//   - ANY /:provider/video/status/*：视频任务状态查询（鉴权 + 转发 + 日志，不校验模型与余额）
-//   - ANY /:provider/:format/v1/files*：本地文件接口（按 format 选协议实现，不转发上游）
-//   - ANY /:provider/image/*：图片生成与编辑（完整链路，含 token 用量与计费；具体端点由路径通配段决定）
-//   - ANY /:provider/:format/*：转发请求，透传到上游 Provider
-func Register(g *echo.Group) {
-	g.GET("/:provider/:format/v1/models", modelsProcess)
-	g.Any("/:provider/video/generation/*", videoGenerationProcess)
-	g.Any("/:provider/video/status/*", videoStatusProcess)
-	// 文件接口：按协议前缀注册，具体路径优先于下面的 directProcess 通配路由。
-	for _, prefix := range parser.FileRoutePrefixes() {
-		g.Any("/:provider/:format/"+prefix, fileProcess)
-		g.Any("/:provider/:format/"+prefix+"/*", fileProcess)
-	}
-	g.Any("/:provider/image/*", imageProcess)
-	g.Any("/:provider/:format/*", directProcess)
-}
-
-func directProcess(c echo.Context) error {
-	req, err := buildProxyRequest(c)
-	if err != nil {
-		return err
-	}
-	return proxy.Handle(req)
-}
-
-func modelsProcess(c echo.Context) error {
-	req, err := buildProxyRequest(c)
-	if err != nil {
-		return err
-	}
-	// 具体路由无通配参数，路径即 v1/models（供日志记录）
-	req.Path = "v1/models"
-	return proxy.HandleModels(req)
-}
-
-func videoGenerationProcess(c echo.Context) error {
-	req, err := buildProxyRequest(c)
-	if err != nil {
-		return err
-	}
-	req.Format = parser.FormatVideoGeneration
-	return proxy.HandleVideoGeneration(req)
-}
-
-func videoStatusProcess(c echo.Context) error {
-	req, err := buildProxyRequest(c)
-	if err != nil {
-		return err
-	}
-	req.Format = parser.FormatVideoGeneration
-	return proxy.HandleVideoStatus(req)
-}
-
-// imageProcess 图片生成/编辑入口：生成（v1/images/generations）与
-// 编辑（v1/images/edits）共用同一条完整转发链路，具体端点由用户拼的路径决定。
-func imageProcess(c echo.Context) error {
-	req, err := buildProxyRequest(c)
-	if err != nil {
-		return err
-	}
-	req.Format = parser.FormatImageGeneration
-	return proxy.Handle(req)
-}
-
-// buildProxyRequest 从 echo 上下文提取代理请求参数
-func buildProxyRequest(c echo.Context) (types.ProxyRequest, error) {
+// buildProxyRequest 从 echo 上下文提取代理请求参数。
+// format 是 parser.Format* 常量，同时是 URL 中的协议段；上游路径取它之后的部分。
+func buildProxyRequest(c echo.Context, format string) (types.ProxyRequest, error) {
 	bodyBytes, err := io.ReadAll(c.Request().Body)
 	if err != nil {
 		return types.ProxyRequest{}, err
 	}
 	return types.ProxyRequest{
-		Format:    c.Param("format"),
+		Format:    format,
 		Provider:  c.Param("provider"),
 		Method:    c.Request().Method,
-		Path:      c.Param("*"),
+		Path:      upstreamPath(c, format),
 		Body:      bodyBytes,
 		Query:     c.QueryParams(),
 		Writer:    NewEchoResponseWrite(c),
@@ -136,28 +72,14 @@ func buildProxyRequest(c echo.Context) (types.ProxyRequest, error) {
 	}, nil
 }
 
-// fileProcess 本地文件接口入口：只做框架适配（method/path/query/headers/multipart），
-// 协议选择、端点解析与文件校验都在 FilePipeline 的 handler 里完成。
-func fileProcess(c echo.Context) error {
-	req, err := buildFileRequest(c)
-	if err != nil {
-		req.ParseErr = err
-	}
-	return proxy.HandleFile(req)
-}
-
-// buildFileRequest 把 echo 请求翻译为文件接口请求：
-// 路径取 /proxy/:provider/:format 之后的部分；上传时统一解析一次 multipart。
-func buildFileRequest(c echo.Context) (types.ProxyFileRequest, error) {
-	provider := c.Param("provider")
-	format := c.Param("format")
-	prefix := "/proxy/" + provider + "/" + format + "/"
-
+// buildFileRequest 把 echo 请求翻译为文件接口请求。
+// format 由路由表给出，同时是 URL 中的协议段；上传时统一解析一次 multipart。
+func buildFileRequest(c echo.Context, format string) (types.ProxyFileRequest, error) {
 	req := types.ProxyFileRequest{
 		Format:    format,
-		Provider:  provider,
+		Provider:  c.Param("provider"),
 		Method:    c.Request().Method,
-		Path:      strings.TrimPrefix(c.Request().URL.Path, prefix),
+		Path:      upstreamPath(c, format),
 		Query:     c.QueryParams(),
 		Headers:   c.Request().Header,
 		Writer:    NewEchoResponseWrite(c),
@@ -172,4 +94,125 @@ func buildFileRequest(c echo.Context) (types.ProxyFileRequest, error) {
 		req.Files = c.Request().MultipartForm.File
 	}
 	return req, nil
+}
+
+// upstreamPath 返回 /proxy/:provider/<format>/ 之后的部分，作为上游路径。
+// 显式路由没有通配参数，所以从请求 URL 截取；这里用解码后的 URL.Path，
+// 使 URL 编码的完整外链文件 ID 解码后能直接交给文件解析器。
+func upstreamPath(c echo.Context, format string) string {
+	root := "/proxy/" + c.Param("provider") + "/" + format + "/"
+	return strings.TrimPrefix(c.Request().URL.Path, root)
+}
+
+// routeHandler 是确定性入口的处理函数；format 是该入口的 parser.Format* 常量。
+type routeHandler func(c echo.Context, format string) error
+
+// proxyRoute 是一条代理入口的全路径定义。
+//   - method：显式 HTTP 方法，不提供“任意方法”；
+//   - format：parser.Format* 常量，同时作为 /proxy/:provider/ 之后的 URL 前缀；
+//   - path：发往上游的完整路径，可含单段 :param；
+//   - handler：该入口自己的处理函数，新增类型只需新增 handler 与路由条目。
+type proxyRoute struct {
+	method  string
+	format  string
+	path    string
+	handler routeHandler
+}
+
+// proxyRoutes 是代理入口的唯一清单：新增/调整端点只改这里，并同步测试与文档。
+// 未登记的任何 method + path 都会被 /proxy/* 兜底成 404，不会透传到上游。
+var proxyRoutes = []proxyRoute{
+	// OpenAI Chat Completions
+	{method: http.MethodPost, format: parser.FormatOpenAI, path: "v1/chat/completions", handler: forwardProcess},
+	{method: http.MethodGet, format: parser.FormatOpenAI, path: "v1/models", handler: modelsProcess},
+
+	// OpenAI Responses
+	{method: http.MethodPost, format: parser.FormatResponses, path: "v1/responses", handler: forwardProcess},
+	{method: http.MethodGet, format: parser.FormatResponses, path: "v1/models", handler: modelsProcess},
+
+	// Anthropic Messages
+	{method: http.MethodPost, format: parser.FormatAnthropic, path: "v1/messages", handler: forwardProcess},
+	{method: http.MethodGet, format: parser.FormatAnthropic, path: "v1/models", handler: modelsProcess},
+
+	// Anthropic Files API（本地处理，不转发上游）
+	{method: http.MethodPost, format: parser.FormatAnthropic, path: "v1/files", handler: fileProcess},
+	{method: http.MethodGet, format: parser.FormatAnthropic, path: "v1/files", handler: fileProcess}, // 列表显式 404
+	// fileID 可能是完整外链（含 /），只能用尾部 * 捕获；解析器仍会校验 ID，未知 ID 返回 404。
+	{method: http.MethodGet, format: parser.FormatAnthropic, path: "v1/files/*", handler: fileProcess},
+	{method: http.MethodDelete, format: parser.FormatAnthropic, path: "v1/files/*", handler: fileProcess},
+
+	// 图片生成/编辑（与普通转发共用完整链路）
+	{method: http.MethodPost, format: parser.FormatImageGeneration, path: "v1/images/generations", handler: forwardProcess},
+	{method: http.MethodPost, format: parser.FormatImageGeneration, path: "v1/images/edits", handler: forwardProcess},
+
+	// 视频生成任务与状态查询（各自独立链路）
+	{method: http.MethodPost, format: parser.FormatVideoGeneration, path: "v1/videos", handler: videoGenerationProcess},
+	{method: http.MethodGet, format: parser.FormatVideoGeneration, path: "v1/video/generations/:taskID", handler: videoStatusProcess},
+}
+
+// Register 在已建好的 /proxy group 上注册全路径路由与 404 兜底。
+// 兜底必须注册在 group 上：frontend 的 SPA fallback（GET /*）最后注册，
+// 没有它时未匹配的 GET 会返回 index.html 200。
+func Register(g *echo.Group) {
+	for _, r := range proxyRoutes {
+		route := r
+		g.Add(route.method, "/:provider/"+route.format+"/"+route.path, func(c echo.Context) error {
+			return route.handler(c, route.format)
+		})
+	}
+	// 兜底不是确定性入口，用 Any 覆盖所有方法即可；确定性路由仍在上面逐条声明 method。
+	g.Any("/*", notFoundProcess)
+}
+
+// forwardProcess 普通转发入口：完整转发链路（含用量、计费、日志）。
+func forwardProcess(c echo.Context, format string) error {
+	req, err := buildProxyRequest(c, format)
+	if err != nil {
+		return err
+	}
+	return proxy.Handle(req)
+}
+
+// modelsProcess 模型列表元数据入口：本地响应，不访问上游、不计费、不写请求日志。
+func modelsProcess(c echo.Context, format string) error {
+	req, err := buildProxyRequest(c, format)
+	if err != nil {
+		return err
+	}
+	return proxy.HandleModels(req)
+}
+
+// videoGenerationProcess 视频生成入口：校验模型/余额、改写模型后透传，不解析 token 用量。
+func videoGenerationProcess(c echo.Context, format string) error {
+	req, err := buildProxyRequest(c, format)
+	if err != nil {
+		return err
+	}
+	return proxy.HandleVideoGeneration(req)
+}
+
+// videoStatusProcess 视频状态查询入口：只校验 Key 并透传，不校验模型/余额。
+func videoStatusProcess(c echo.Context, format string) error {
+	req, err := buildProxyRequest(c, format)
+	if err != nil {
+		return err
+	}
+	return proxy.HandleVideoStatus(req)
+}
+
+// fileProcess 本地文件接口入口：只做框架适配，协议与文件校验在 FilePipeline 里完成。
+func fileProcess(c echo.Context, format string) error {
+	req, err := buildFileRequest(c, format)
+	if err != nil {
+		req.ParseErr = err
+	}
+	return proxy.HandleFile(req)
+}
+
+// notFoundProcess 是 /proxy 的终止兜底：未登记路径返回 404，
+// 不鉴权、不访问上游、不写 request_logs。
+func notFoundProcess(c echo.Context) error {
+	return c.JSON(http.StatusNotFound, map[string]any{
+		"error": map[string]any{"message": "not found"},
+	})
 }

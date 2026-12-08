@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -174,10 +175,14 @@ func TestFileRouteUploadGetContentDelete(t *testing.T) {
 		t.Fatalf("unexpected upload body: %+v", obj)
 	}
 
-	// 完整外链作为 file_id
+	// 完整外链作为 file_id（含 /，由 v1/files/* 捕获，无需 URL 编码）
 	path := "/proxy/test/anthropic/v1/files/" + id
 	if rec := doRequest(e, http.MethodGet, path, routeTestKey); rec.Code != http.StatusOK {
 		t.Fatalf("retrieve status = %d (body=%s)", rec.Code, rec.Body.String())
+	}
+	// URL 编码形式也兼容（旧客户端可能先编码）
+	if rec := doRequest(e, http.MethodGet, "/proxy/test/anthropic/v1/files/"+url.PathEscape(id), routeTestKey); rec.Code != http.StatusOK {
+		t.Fatalf("encoded absolute id = %d, want 200", rec.Code)
 	}
 
 	// 裸 token

@@ -73,9 +73,3 @@ func GetFileParser(format string) FileParser {
 		return nil
 	}
 }
-
-// FileRoutePrefixes 返回各协议文件端点共用的路径前缀（相对 /proxy/:provider/:format）。
-// 路由按这些前缀注册，新增协议若复用已有前缀则无需改路由。
-func FileRoutePrefixes() []string {
-	return []string{"v1/files", "v1beta/files"}
-}

@@ -168,16 +168,16 @@ func TestRouteModelsEndpoint(t *testing.T) {
 	}
 }
 
-func TestRouteModelsEndpointFallback(t *testing.T) {
+func TestRouteModelsEndpointNonGetNotFound(t *testing.T) {
 	e := setupEchoTest(t)
 
-	// POST v1/models 不匹配具体路由 → 落回转发管道，body 无 model → 404 模型不存在
+	// POST v1/models 不在白名单（models 只登记 GET）→ 路由兜底 404，不再落回转发链路
 	rec := serve(e, http.MethodPost, "/proxy/default/openai/v1/models", "Bearer sk-test")
 	if rec.Code != 404 {
 		t.Fatalf("expect 404, got %d body=%s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "model not found") {
-		t.Fatalf("expect forward pipeline error, got %s", rec.Body.String())
+	if !strings.Contains(rec.Body.String(), `"message":"not found"`) {
+		t.Fatalf("expect route not found, got %s", rec.Body.String())
 	}
 
 	// GET v1/models 无 Key → 401
@@ -186,13 +186,13 @@ func TestRouteModelsEndpointFallback(t *testing.T) {
 		t.Fatalf("expect 401, got %d", rec.Code)
 	}
 
-	// 转发链路仍写请求日志：上述 3 个请求中仅 POST（转发链路）落一条
+	// 两次请求都不写 request_logs：POST 未进 Pipeline，models 端点本身也不记
 	var cnt int
 	if err := store.C().Query(`SELECT COUNT(*) FROM request_logs`, nil).Get(&cnt); err != nil {
 		t.Fatalf("count request logs: %v", err)
 	}
-	if cnt != 1 {
-		t.Fatalf("expect 1 request log from forward pipeline, got %d", cnt)
+	if cnt != 0 {
+		t.Fatalf("expect 0 request logs, got %d", cnt)
 	}
 }
 
@@ -228,14 +228,14 @@ func TestRouteVideoGenerationAndStatus(t *testing.T) {
 	}
 
 	// 1. 视频生成：校验模型、改写 provider_model、透传上游并写 request_logs（format=video-generation）
-	req := httptest.NewRequest(http.MethodPost, "/proxy/kling/video/generation/omni-video/kling-4.0", bytes.NewBufferString(`{"model":"kling-4.0","prompt":"cat"}`))
+	req := httptest.NewRequest(http.MethodPost, "/proxy/kling/video-generation/v1/videos", bytes.NewBufferString(`{"model":"kling-4.0","prompt":"cat"}`))
 	req.Header.Set("Authorization", "Bearer sk-test")
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("video generation status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if gotMethod != http.MethodPost || gotPath != "/omni-video/kling-4.0" || gotAuth != "Bearer upstream-key" {
+	if gotMethod != http.MethodPost || gotPath != "/v1/videos" || gotAuth != "Bearer upstream-key" {
 		t.Fatalf("upstream got method=%s path=%s auth=%s", gotMethod, gotPath, gotAuth)
 	}
 	if !strings.Contains(gotBody, `"model":"kling-v4-upstream"`) {
@@ -243,7 +243,7 @@ func TestRouteVideoGenerationAndStatus(t *testing.T) {
 	}
 
 	// 2. 视频生成缺少模型：被 AuthModel 拦截为 404
-	req = httptest.NewRequest(http.MethodPost, "/proxy/kling/video/generation/omni-video/kling-4.0", bytes.NewBufferString(`{"prompt":"cat"}`))
+	req = httptest.NewRequest(http.MethodPost, "/proxy/kling/video-generation/v1/videos", bytes.NewBufferString(`{"prompt":"cat"}`))
 	req.Header.Set("Authorization", "Bearer sk-test")
 	rec = httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
@@ -253,19 +253,19 @@ func TestRouteVideoGenerationAndStatus(t *testing.T) {
 
 	// 3. 状态查询：无 body / 无 model 也放行，query 参数原样透传
 	gotMethod, gotPath, gotQuery, gotBody = "", "", "", ""
-	req = httptest.NewRequest(http.MethodGet, "/proxy/kling/video/status/omni-video/query?id=task-123", nil)
+	req = httptest.NewRequest(http.MethodGet, "/proxy/kling/video-generation/v1/video/generations/task-123?id=task-123", nil)
 	req.Header.Set("Authorization", "Bearer sk-test")
 	rec = httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("video status code = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if gotMethod != http.MethodGet || gotPath != "/omni-video/query" || gotQuery != "id=task-123" {
+	if gotMethod != http.MethodGet || gotPath != "/v1/video/generations/task-123" || gotQuery != "id=task-123" {
 		t.Fatalf("upstream status got method=%s path=%s query=%s", gotMethod, gotPath, gotQuery)
 	}
 
 	// 4. 状态查询无 Key：401
-	rec = serve(e, http.MethodGet, "/proxy/kling/video/status/omni-video/query?id=task-123", "")
+	rec = serve(e, http.MethodGet, "/proxy/kling/video-generation/v1/video/generations/task-123?id=task-123", "")
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("video status without key expect 401, got %d", rec.Code)
 	}
@@ -310,8 +310,8 @@ func TestRouteImageGenerationAndEdit(t *testing.T) {
 		t.Fatalf("insert model: %v", err)
 	}
 
-	// 1. 文生图：/image/* 后的路径原样透传，模型改写生效，usage 写入 usage_records
-	req := httptest.NewRequest(http.MethodPost, "/proxy/minimax/image/v1/images/generations", bytes.NewBufferString(`{"model":"MiniMax-H3-Image","prompt":"cat"}`))
+	// 1. 文生图：白名单路径原样透传，模型改写生效，usage 写入 usage_records
+	req := httptest.NewRequest(http.MethodPost, "/proxy/minimax/image-generation/v1/images/generations", bytes.NewBufferString(`{"model":"MiniMax-H3-Image","prompt":"cat"}`))
 	req.Header.Set("Authorization", "Bearer sk-test")
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
@@ -344,7 +344,7 @@ func TestRouteImageGenerationAndEdit(t *testing.T) {
 	}
 
 	// 2. 图片编辑：同一入口，路径由用户拼
-	req = httptest.NewRequest(http.MethodPost, "/proxy/minimax/image/v1/images/edits", bytes.NewBufferString(`{"model":"MiniMax-H3-Image","prompt":"replace","images":[{"image_url":"https://example.com/a.jpg"}]}`))
+	req = httptest.NewRequest(http.MethodPost, "/proxy/minimax/image-generation/v1/images/edits", bytes.NewBufferString(`{"model":"MiniMax-H3-Image","prompt":"replace","images":[{"image_url":"https://example.com/a.jpg"}]}`))
 	req.Header.Set("Authorization", "Bearer sk-test")
 	rec = httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
@@ -356,7 +356,7 @@ func TestRouteImageGenerationAndEdit(t *testing.T) {
 	}
 
 	// 3. 缺少 model：被 AuthModel 拦截为 404
-	req = httptest.NewRequest(http.MethodPost, "/proxy/minimax/image/v1/images/generations", bytes.NewBufferString(`{"prompt":"cat"}`))
+	req = httptest.NewRequest(http.MethodPost, "/proxy/minimax/image-generation/v1/images/generations", bytes.NewBufferString(`{"prompt":"cat"}`))
 	req.Header.Set("Authorization", "Bearer sk-test")
 	rec = httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
@@ -371,5 +371,96 @@ func TestRouteImageGenerationAndEdit(t *testing.T) {
 	}
 	if cnt != 3 {
 		t.Fatalf("expect 3 image request logs, got %d", cnt)
+	}
+}
+
+func TestRouteForwardExplicitPath(t *testing.T) {
+	var gotMethod, gotPath, gotAuth string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.Method
+		gotPath = r.URL.Path
+		gotAuth = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"chatcmpl-1","object":"chat.completion","model":"gpt-4o","choices":[],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`))
+	}))
+	defer upstream.Close()
+
+	e := setupEchoTest(t)
+	cfgJSON, _ := json.Marshal(map[string]any{
+		"domain": upstream.URL,
+		"headers": map[string][]string{
+			"Authorization": {"Bearer upstream-key"},
+			"Content-Type":  {"application/json"},
+		},
+	})
+	if _, err := store.C().Query(`INSERT INTO providers (type, config, enabled) VALUES ('default', :cfg, 1)`, map[string]any{"cfg": string(cfgJSON)}).Exec(); err != nil {
+		t.Fatalf("insert provider: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/proxy/default/openai/v1/chat/completions", bytes.NewBufferString(`{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}]}`))
+	req.Header.Set("Authorization", "Bearer sk-test")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("chat completions status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if gotMethod != http.MethodPost || gotPath != "/v1/chat/completions" || gotAuth != "Bearer upstream-key" {
+		t.Fatalf("upstream got method=%s path=%s auth=%s", gotMethod, gotPath, gotAuth)
+	}
+	if !strings.Contains(rec.Body.String(), `"id":"chatcmpl-1"`) {
+		t.Fatalf("upstream response should be passed through, got %s", rec.Body.String())
+	}
+
+	var logRow struct {
+		Format string `db:"format"`
+		Path   string `db:"path"`
+	}
+	if err := store.C().Query(`SELECT format, path FROM request_logs`, nil).Get(&logRow); err != nil {
+		t.Fatalf("select request_logs: %v", err)
+	}
+	if logRow.Format != parser.FormatOpenAI || logRow.Path != "v1/chat/completions" {
+		t.Fatalf("unexpected request log: %+v", logRow)
+	}
+}
+
+func TestRouteUnknownPathNotFound(t *testing.T) {
+	e := setupEchoTest(t)
+
+	cases := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/proxy/default/openai/v1/nope"},
+		{http.MethodPost, "/proxy/default/openai/nope"},
+		{http.MethodPost, "/proxy/default/openai-responses/v1/nope"},
+		{http.MethodPost, "/proxy/default/gemini/v1beta/models/gemini-2.5-flash:generateContent"},
+		{http.MethodGet, "/proxy/default/openai/v1/models/extra"},
+		{http.MethodGet, "/proxy/default/openai/v1/files"},
+		{http.MethodPost, "/proxy/default/image/v1/images/generations"},
+		{http.MethodPost, "/proxy/default/video/generation/v1/videos"},
+	}
+	for _, tc := range cases {
+		rec := serve(e, tc.method, tc.path, "Bearer sk-test")
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("%s %s = %d, want 404 (body=%s)", tc.method, tc.path, rec.Code, rec.Body.String())
+		}
+		if ct := rec.Header().Get(echo.HeaderContentType); !strings.Contains(ct, "application/json") {
+			t.Fatalf("%s %s content-type = %q, want json", tc.method, tc.path, ct)
+		}
+		if strings.Contains(rec.Body.String(), "<html") {
+			t.Fatalf("%s %s was swallowed by SPA fallback: %s", tc.method, tc.path, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), `"message":"not found"`) {
+			t.Fatalf("%s %s body = %s", tc.method, tc.path, rec.Body.String())
+		}
+	}
+
+	// 未识别路径不鉴权、不进 Pipeline，因此不写 request_logs
+	var cnt int
+	if err := store.C().Query(`SELECT COUNT(*) FROM request_logs`, nil).Get(&cnt); err != nil {
+		t.Fatalf("count request logs: %v", err)
+	}
+	if cnt != 0 {
+		t.Fatalf("expect 0 request logs for unknown paths, got %d", cnt)
 	}
 }
