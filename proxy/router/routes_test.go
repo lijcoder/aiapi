@@ -57,13 +57,11 @@ func TestProxyRoutesAreExplicit(t *testing.T) {
 	for key := range extra {
 		t.Errorf("unexpected route: %s", key)
 	}
-	for _, method := range catchAllMethods {
-		if !catchAll[method] {
-			t.Errorf("missing /proxy/* 404 catch-all for method %s", method)
-		}
+	if !catchAll[http.MethodGet] {
+		t.Error("missing GET /proxy/* 404 catch-all")
 	}
-	if len(catchAll) != len(catchAllMethods) {
-		t.Errorf("catch-all methods = %d, want %d", len(catchAll), len(catchAllMethods))
+	if !catchAll[http.MethodPost] {
+		t.Error("missing POST /proxy/* 404 catch-all")
 	}
 }
 

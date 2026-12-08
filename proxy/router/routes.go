@@ -64,21 +64,6 @@ var proxyRoutes = []proxyRoute{
 	{method: http.MethodGet, format: parser.FormatVideoGeneration, path: "v1/video/generations/:taskID", kind: kindVideoStatus},
 }
 
-// catchAllMethods 是 /proxy/* 404 兜底注册的方法集合。
-// 兜底必须覆盖所有方法：GET 不能被 SPA fallback 接住，其它方法也要统一返回 JSON 404。
-// 这里逐项列出而不用 g.Any，保持“方法显式登记”的约定。
-var catchAllMethods = []string{
-	http.MethodConnect,
-	http.MethodDelete,
-	http.MethodGet,
-	http.MethodHead,
-	http.MethodOptions,
-	http.MethodPatch,
-	http.MethodPost,
-	http.MethodPut,
-	http.MethodTrace,
-}
-
 // Register 在已建好的 /proxy group 上注册全路径路由与 404 兜底。
 // 兜底必须注册在 group 上：frontend 的 SPA fallback（GET /*）最后注册，
 // 没有它时未匹配的 GET 会返回 index.html 200。
@@ -86,9 +71,8 @@ func Register(g *echo.Group) {
 	for _, r := range proxyRoutes {
 		g.Add(r.method, "/:provider/"+r.format+"/"+r.path, handlerFor(r))
 	}
-	for _, method := range catchAllMethods {
-		g.Add(method, "/*", notFoundProcess)
-	}
+	// 兜底不是确定性入口，用 Any 覆盖所有方法即可；确定性路由仍在上面逐条声明 method。
+	g.Any("/*", notFoundProcess)
 }
 
 // handlerFor 把路由条目适配成 echo handler：只做框架参数提取与入口选择，
