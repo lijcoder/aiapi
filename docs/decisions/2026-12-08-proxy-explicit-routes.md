@@ -16,11 +16,12 @@
 
 ## 决定
 
-1. **路由表即白名单**：`proxy/router/routes.go` 的 `proxyRoutes` 逐条声明 `method`、`prefix`、`path`、`format` 与目标链路；`Register` 按 `/:provider/<prefix>/<path>` 注册，`format` 用字面量，不再从 URL 取。未登记路径由 group 级 `g.Any("/*", notFoundProcess)` 返回 JSON 404，不鉴权、不调上游、不写 `request_logs`。
-2. **上游路径从请求 URL 截取**：显式路由没有通配参数，`upstreamPath` 用解码后的 `URL.Path` 去掉 `/proxy/<provider>/<prefix>/`，文件完整外链解码后仍能交给文件解析器。
-3. **视频/图片也收窄**：只登记文档里的固定路径（`video/generation/v1/videos`、`video/status/v1/video/generations/:taskID`、`image/v1/images/generations`、`image/v1/images/edits`）。通用视频协议原先“路径由上游决定”的能力取消，新增 provider 路径必须补表。
-4. **文件 ID**：只支持裸 token、`file_<token>` 与 URL 编码后的完整外链；未编码外链含 `/` 会被拆成多段，返回 404。
-5. **Gemini 暂不登记**：`GetParser(gemini)` 仍返回 `nil`，登记路由只会得到 401；等解析器（URL path 模型名、path 改写、SSE 用量）一起实现时再加路由。
+1. **路由表即白名单**：`proxy/router/routes.go` 的 `proxyRoutes` 逐条声明 `method`、`format`、`path` 与目标链路；`Register` 按 `/:provider/<urlPrefix>/<path>` 注册，`format` 一律用 `parser.Format*` 常量（图片/视频的 URL 前缀由 `kind` 派生，避免裸字符串与常量漂移），不再从 URL 取。未登记路径或方法由 group 级 `/proxy/*` 返回 JSON 404，不鉴权、不调上游、不写 `request_logs`。
+2. **方法全部显式**：每个入口只登记协议需要的方法；`/proxy/*` 404 兜底也按 9 个 HTTP 方法逐项注册，不使用 `g.Any`。未登记方法同样 404。
+3. **上游路径从请求 URL 截取**：显式路由没有通配参数，`upstreamPath` 用解码后的 `URL.Path` 去掉 `/proxy/<provider>/<format>/`，文件完整外链解码后仍能交给文件解析器。
+4. **视频/图片也收窄**：只登记文档里的固定路径（`video/generation/v1/videos`、`video/status/v1/video/generations/:taskID`、`image/v1/images/generations`、`image/v1/images/edits`）。通用视频协议原先“路径由上游决定”的能力取消，新增 provider 路径必须补表。
+5. **文件 ID**：只支持裸 token、`file_<token>` 与 URL 编码后的完整外链；未编码外链含 `/` 会被拆成多段，返回 404。
+6. **Gemini 暂不登记**：`GetParser(gemini)` 仍返回 `nil`，登记路由只会得到 401；等解析器（URL path 模型名、path 改写、SSE 用量）一起实现时再加路由。
 
 ## 否决的方案
 

@@ -138,7 +138,7 @@ video             video/generation/v1/videos、video/status/v1/video/generations
 
 - `:provider`：Provider 的 `type`（管理台配置的唯一标识，如 `openai`）
 - `:fileID`：文件 token（`file_<token>` 或裸 token）；完整外链作为路径参数时必须 URL 编码
-- 转发类方法由上游判断；`v1/models` 只接受 GET
+- 每个入口只接受登记的方法；未登记方法 404
 - 上游完整 URL = `Provider.config.domain` + `/` + `:provider` 之后的路径，因此 `domain` 不要以 `/` 结尾
 
 鉴权头按协议不同（见上表）：`openai` / `openai-responses` 用 `Authorization: Bearer <API Key>`，`anthropic` 用 `x-api-key`。这里传的是 **aiapi 签发的 Key**，不是上游 Key。

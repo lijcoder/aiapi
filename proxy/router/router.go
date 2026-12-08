@@ -47,9 +47,9 @@ func (w *EchoResponseWrite) Write(body []byte) (int, error) {
 }
 
 // buildProxyRequest 从 echo 上下文提取代理请求参数。
-// prefix 是路由表里的固定段（如 openai、video/generation），用于从请求 URL
-// 截出真正要发往上游的路径；format 由路由表给出，不再从 URL 取。
-func buildProxyRequest(c echo.Context, prefix, format string) (types.ProxyRequest, error) {
+// format 是 parser.Format* 常量（选解析器、写日志）；urlPrefix 是 URL 中的协议段，
+// 用于从请求 URL 截出真正要发往上游的路径。
+func buildProxyRequest(c echo.Context, format, urlPrefix string) (types.ProxyRequest, error) {
 	bodyBytes, err := io.ReadAll(c.Request().Body)
 	if err != nil {
 		return types.ProxyRequest{}, err
@@ -58,7 +58,7 @@ func buildProxyRequest(c echo.Context, prefix, format string) (types.ProxyReques
 		Format:    format,
 		Provider:  c.Param("provider"),
 		Method:    c.Request().Method,
-		Path:      upstreamPath(c, prefix),
+		Path:      upstreamPath(c, urlPrefix),
 		Body:      bodyBytes,
 		Query:     c.QueryParams(),
 		Writer:    NewEchoResponseWrite(c),
@@ -72,13 +72,13 @@ func buildProxyRequest(c echo.Context, prefix, format string) (types.ProxyReques
 }
 
 // buildFileRequest 把 echo 请求翻译为文件接口请求。
-// prefix / format 由路由表给出；上传时统一解析一次 multipart。
-func buildFileRequest(c echo.Context, prefix, format string) (types.ProxyFileRequest, error) {
+// format / urlPrefix 由路由表给出；上传时统一解析一次 multipart。
+func buildFileRequest(c echo.Context, format, urlPrefix string) (types.ProxyFileRequest, error) {
 	req := types.ProxyFileRequest{
 		Format:    format,
 		Provider:  c.Param("provider"),
 		Method:    c.Request().Method,
-		Path:      upstreamPath(c, prefix),
+		Path:      upstreamPath(c, urlPrefix),
 		Query:     c.QueryParams(),
 		Headers:   c.Request().Header,
 		Writer:    NewEchoResponseWrite(c),
@@ -95,10 +95,10 @@ func buildFileRequest(c echo.Context, prefix, format string) (types.ProxyFileReq
 	return req, nil
 }
 
-// upstreamPath 返回 /proxy/:provider/<prefix>/ 之后的部分，作为上游路径。
+// upstreamPath 返回 /proxy/:provider/<urlPrefix>/ 之后的部分，作为上游路径。
 // 显式路由没有通配参数，所以从请求 URL 截取；这里用解码后的 URL.Path，
 // 使 URL 编码的完整外链文件 ID 解码后能直接交给文件解析器。
-func upstreamPath(c echo.Context, prefix string) string {
-	root := "/proxy/" + c.Param("provider") + "/" + prefix + "/"
+func upstreamPath(c echo.Context, urlPrefix string) string {
+	root := "/proxy/" + c.Param("provider") + "/" + urlPrefix + "/"
 	return strings.TrimPrefix(c.Request().URL.Path, root)
 }
