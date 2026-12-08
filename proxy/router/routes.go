@@ -23,9 +23,9 @@ const (
 
 // proxyRoute 是一条代理入口的全路径定义。
 //   - method：显式 HTTP 方法，不提供“任意方法”；
-//   - format：parser.Format* 常量，用于选择解析器与写日志；
+//   - format：parser.Format* 常量，同时作为 /proxy/:provider/ 之后的 URL 前缀；
 //   - path：发往上游的完整路径，可含单段 :param；
-//   - kind：目标链路；URL 前缀由 urlPrefix() 按 kind 派生。
+//   - kind：目标链路；具体入口由 format + 完整路径 + method 唯一确定。
 type proxyRoute struct {
 	method string
 	format string
@@ -84,26 +84,10 @@ var catchAllMethods = []string{
 // 没有它时未匹配的 GET 会返回 index.html 200。
 func Register(g *echo.Group) {
 	for _, r := range proxyRoutes {
-		g.Add(r.method, "/:provider/"+r.urlPrefix()+"/"+r.path, handlerFor(r))
+		g.Add(r.method, "/:provider/"+r.format+"/"+r.path, handlerFor(r))
 	}
 	for _, method := range catchAllMethods {
 		g.Add(method, "/*", notFoundProcess)
-	}
-}
-
-// urlPrefix 返回 /proxy/:provider/ 之后的 URL 前缀。
-// LLM 与文件协议直接使用 format；图片/视频的 URL 段（image、video/...）
-// 与 parser 常量（image-generation、video-generation）不同，按 kind 派生。
-func (r proxyRoute) urlPrefix() string {
-	switch r.kind {
-	case kindImage:
-		return "image"
-	case kindVideoGeneration:
-		return "video/generation"
-	case kindVideoStatus:
-		return "video/status"
-	default:
-		return r.format
 	}
 }
 
@@ -112,14 +96,14 @@ func (r proxyRoute) urlPrefix() string {
 func handlerFor(r proxyRoute) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		if r.kind == kindFile {
-			req, err := buildFileRequest(c, r.format, r.urlPrefix())
+			req, err := buildFileRequest(c, r.format)
 			if err != nil {
 				req.ParseErr = err
 			}
 			return proxy.HandleFile(req)
 		}
 
-		req, err := buildProxyRequest(c, r.format, r.urlPrefix())
+		req, err := buildProxyRequest(c, r.format)
 		if err != nil {
 			return err
 		}

@@ -11,8 +11,8 @@
 | `openai` | ✅ | `Authorization: Bearer` | `v1/chat/completions` |
 | `anthropic` | ✅ | `x-api-key` → 回退 `Authorization` | `v1/messages`、`v1/files` |
 | `openai-responses` | ✅ | `Authorization: Bearer` | `v1/responses` |
-| `video-generation` | ✅ | `Authorization: Bearer` | `video/{generation,status}/...`，无 token 用量 |
-| `image-generation` | ✅ | `Authorization: Bearer` | `image/...`，H3 有 token 用量 |
+| `video-generation` | ✅ | `Authorization: Bearer` | `v1/videos`、`v1/video/generations/:taskID`，无 token 用量 |
+| `image-generation` | ✅ | `Authorization: Bearer` | `v1/images/generations`、`v1/images/edits`，H3 有 token 用量 |
 | `gemini` | ❌ **未实现**（`GetParser` 返回 `nil`） | — | 未登记路由，404 |
 
 `gemini` 未实现的后果：路由未登记，`/proxy/:provider/gemini/...` 返回 404。补齐它不只是加一个解析器：Gemini 的模型名在 **URL path** 而非请求体，`ReplaceModel` 需要 path 版本，handler 侧要支持改写 path。

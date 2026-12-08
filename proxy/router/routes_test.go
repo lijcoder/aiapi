@@ -13,21 +13,21 @@ func TestProxyRoutesAreExplicit(t *testing.T) {
 	e := newRouterEcho()
 
 	want := map[string]bool{
-		"POST /proxy/:provider/openai/v1/chat/completions":               false,
-		"GET /proxy/:provider/openai/v1/models":                          false,
-		"POST /proxy/:provider/openai-responses/v1/responses":            false,
-		"GET /proxy/:provider/openai-responses/v1/models":                false,
-		"POST /proxy/:provider/anthropic/v1/messages":                    false,
-		"GET /proxy/:provider/anthropic/v1/models":                       false,
-		"POST /proxy/:provider/anthropic/v1/files":                       false,
-		"GET /proxy/:provider/anthropic/v1/files":                        false,
-		"GET /proxy/:provider/anthropic/v1/files/:fileID":                false,
-		"DELETE /proxy/:provider/anthropic/v1/files/:fileID":             false,
-		"GET /proxy/:provider/anthropic/v1/files/:fileID/content":        false,
-		"POST /proxy/:provider/image/v1/images/generations":              false,
-		"POST /proxy/:provider/image/v1/images/edits":                    false,
-		"POST /proxy/:provider/video/generation/v1/videos":               false,
-		"GET /proxy/:provider/video/status/v1/video/generations/:taskID": false,
+		"POST /proxy/:provider/openai/v1/chat/completions":                   false,
+		"GET /proxy/:provider/openai/v1/models":                              false,
+		"POST /proxy/:provider/openai-responses/v1/responses":                false,
+		"GET /proxy/:provider/openai-responses/v1/models":                    false,
+		"POST /proxy/:provider/anthropic/v1/messages":                        false,
+		"GET /proxy/:provider/anthropic/v1/models":                           false,
+		"POST /proxy/:provider/anthropic/v1/files":                           false,
+		"GET /proxy/:provider/anthropic/v1/files":                            false,
+		"GET /proxy/:provider/anthropic/v1/files/:fileID":                    false,
+		"DELETE /proxy/:provider/anthropic/v1/files/:fileID":                 false,
+		"GET /proxy/:provider/anthropic/v1/files/:fileID/content":            false,
+		"POST /proxy/:provider/image-generation/v1/images/generations":       false,
+		"POST /proxy/:provider/image-generation/v1/images/edits":             false,
+		"POST /proxy/:provider/video-generation/v1/videos":                   false,
+		"GET /proxy/:provider/video-generation/v1/video/generations/:taskID": false,
 	}
 	catchAll := map[string]bool{}
 	extra := map[string]bool{}
@@ -80,6 +80,8 @@ func TestProxyUnknownPathsReturn404(t *testing.T) {
 		{http.MethodGet, "/proxy/test/openai/v1/models/extra"},
 		{http.MethodGet, "/proxy/test/openai/v1/files"},
 		{http.MethodGet, "/proxy/test/anthropic/v1beta/files"},
+		{http.MethodPost, "/proxy/test/image/v1/images/generations"},
+		{http.MethodPost, "/proxy/test/video/generation/v1/videos"},
 		// 路径已登记但 method 未登记，也必须 404
 		{http.MethodGet, "/proxy/test/openai/v1/chat/completions"},
 		{http.MethodPut, "/proxy/test/openai/v1/chat/completions"},

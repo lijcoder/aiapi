@@ -16,10 +16,10 @@
 
 ## 决定
 
-1. **路由表即白名单**：`proxy/router/routes.go` 的 `proxyRoutes` 逐条声明 `method`、`format`、`path` 与目标链路；`Register` 按 `/:provider/<urlPrefix>/<path>` 注册，`format` 一律用 `parser.Format*` 常量（图片/视频的 URL 前缀由 `kind` 派生，避免裸字符串与常量漂移），不再从 URL 取。未登记路径或方法由 group 级 `/proxy/*` 返回 JSON 404，不鉴权、不调上游、不写 `request_logs`。
+1. **路由表即白名单**：`proxy/router/routes.go` 的 `proxyRoutes` 逐条声明 `method`、`format`、`path` 与目标链路；`Register` 按 `/:provider/<format>/<path>` 注册，`format` 一律用 `parser.Format*` 常量并直接作为 URL 前缀，不再从 URL 取，也不维护额外的前缀映射。未登记路径或方法由 group 级 `/proxy/*` 返回 JSON 404，不鉴权、不调上游、不写 `request_logs`。
 2. **方法全部显式**：每个入口只登记协议需要的方法；`/proxy/*` 404 兜底也按 9 个 HTTP 方法逐项注册，不使用 `g.Any`。未登记方法同样 404。
 3. **上游路径从请求 URL 截取**：显式路由没有通配参数，`upstreamPath` 用解码后的 `URL.Path` 去掉 `/proxy/<provider>/<format>/`，文件完整外链解码后仍能交给文件解析器。
-4. **视频/图片也收窄**：只登记文档里的固定路径（`video/generation/v1/videos`、`video/status/v1/video/generations/:taskID`、`image/v1/images/generations`、`image/v1/images/edits`）。通用视频协议原先“路径由上游决定”的能力取消，新增 provider 路径必须补表。
+4. **视频/图片也收窄**：只登记文档里的固定路径（`video-generation/v1/videos`、`video-generation/v1/video/generations/:taskID`、`image-generation/v1/images/generations`、`image-generation/v1/images/edits`）。生成与查询共用 `video-generation` 前缀，由完整路径 + method 区分；通用视频协议原先“路径由上游决定”的能力取消，新增 provider 路径必须补表。
 5. **文件 ID**：只支持裸 token、`file_<token>` 与 URL 编码后的完整外链；未编码外链含 `/` 会被拆成多段，返回 404。
 6. **Gemini 暂不登记**：`GetParser(gemini)` 仍返回 `nil`，登记路由只会得到 401；等解析器（URL path 模型名、path 改写、SSE 用量）一起实现时再加路由。
 
@@ -32,7 +32,7 @@
 
 ## 代价与后果
 
-- **破坏性**：依赖任意路径透传的调用方会从“上游处理”变为 404；视频/图片的自定义路径必须先改 `proxy/router/routes.go`。
+- **破坏性**：依赖任意路径透传的调用方会从“上游处理”变为 404；图片/视频 URL 从 `/image/...`、`/video/generation|status/...` 迁移到 `/image-generation/...`、`/video-generation/...`，自定义路径必须先改 `proxy/router/routes.go`。
 - 未编码的完整外链、相对 `/i/<token>` 不再能作为文件接口路径参数；响应里的 `id` 仍是外链 URL，作为路径参数时需 `encodeURIComponent`。
 - `gemini` 请求从 401 变为 404；`POST .../v1/models` 不再回落到转发链路（404，且不写 `request_logs`）。
 - 新增端点变成“改表 + 补路由测试 + 同步 README/接口文档”的固定动作，`proxy/AGENTS.md` 已写明禁止新增 `*` 透传路由。

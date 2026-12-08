@@ -114,10 +114,10 @@ curl {{ORIGIN}}/proxy/<provider>/openai/v1/models \
 
 ### 1. 创建视频生成任务
 
-<ApiCall method="POST" path="/proxy/:provider/video/generation/v1/videos" />
+<ApiCall method="POST" path="/proxy/:provider/video-generation/v1/videos" />
 
 ```bash
-curl -X POST {{ORIGIN}}/proxy/<provider>/video/generation/v1/videos \
+curl -X POST {{ORIGIN}}/proxy/<provider>/video-generation/v1/videos \
   -H "Authorization: Bearer <YOUR_API_KEY>" \
   -H "Content-Type: application/json" \
   -d '{
@@ -128,7 +128,7 @@ curl -X POST {{ORIGIN}}/proxy/<provider>/video/generation/v1/videos \
 
 ### 2. 获取视频任务状态
 
-<ApiCall method="GET" path="/proxy/:provider/video/status/v1/video/generations/{taskId}" />
+<ApiCall method="GET" path="/proxy/:provider/video-generation/v1/video/generations/{taskId}" />
 
 <Tip type="info" title="请求说明">
   用于轮询任务进度与结果，按目标视频服务商的状态查询协议传递路径与参数即可（仅校验 API Key，不校验模型与余额）。
@@ -141,7 +141,7 @@ curl -X POST {{ORIGIN}}/proxy/<provider>/video/generation/v1/videos \
 | `{taskId}` | 创建视频生成任务时上游返回的任务 ID |
 
 ```bash
-curl {{ORIGIN}}/proxy/<provider>/video/status/v1/video/generations/{taskId} \
+curl {{ORIGIN}}/proxy/<provider>/video-generation/v1/video/generations/{taskId} \
   -H "Authorization: Bearer <YOUR_API_KEY>"
 ```
 
@@ -149,14 +149,14 @@ curl {{ORIGIN}}/proxy/<provider>/video/status/v1/video/generations/{taskId} \
 
 ## 三、图片生成与编辑调用
 
-面向 MiniMax H3 图片接口。生成与编辑各对应一个固定路径：`image/v1/images/generations`（文生图）、`image/v1/images/edits`（图片编辑）；未登记路径返回 404。仅支持 JSON 请求体。
+面向 MiniMax H3 图片接口。生成与编辑各对应一个固定路径：`image-generation/v1/images/generations`（文生图）、`image-generation/v1/images/edits`（图片编辑）；未登记路径返回 404。仅支持 JSON 请求体。
 
 ### 1. 文生图
 
-<ApiCall method="POST" path="/proxy/:provider/image/v1/images/generations" />
+<ApiCall method="POST" path="/proxy/:provider/image-generation/v1/images/generations" />
 
 ```bash
-curl -X POST {{ORIGIN}}/proxy/<provider>/image/v1/images/generations \
+curl -X POST {{ORIGIN}}/proxy/<provider>/image-generation/v1/images/generations \
   -H "Authorization: Bearer <YOUR_API_KEY>" \
   -H "Content-Type: application/json" \
   -d '{
@@ -170,10 +170,10 @@ curl -X POST {{ORIGIN}}/proxy/<provider>/image/v1/images/generations \
 
 ### 2. 图片编辑
 
-<ApiCall method="POST" path="/proxy/:provider/image/v1/images/edits" />
+<ApiCall method="POST" path="/proxy/:provider/image-generation/v1/images/edits" />
 
 ```bash
-curl -X POST {{ORIGIN}}/proxy/<provider>/image/v1/images/edits \
+curl -X POST {{ORIGIN}}/proxy/<provider>/image-generation/v1/images/edits \
   -H "Authorization: Bearer <YOUR_API_KEY>" \
   -H "Content-Type: application/json" \
   -d '{

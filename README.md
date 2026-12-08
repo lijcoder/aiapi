@@ -39,8 +39,8 @@
 | `openai` | OpenAI Chat Completions | Bearer | `v1/chat/completions`、`v1/models` |
 | `anthropic` | Anthropic Messages | `x-api-key`（也接受 Bearer） | `v1/messages`、`v1/models`、`v1/files` |
 | `openai-responses` | OpenAI Responses | Bearer | `v1/responses`、`v1/models` |
-| `video-generation` | 视频任务（不计 token） | Bearer | `video/generation/v1/videos`、`video/status/v1/video/generations/:taskID` |
-| `image-generation` | 图片生成/编辑（按 token 计费） | Bearer | `image/v1/images/generations`、`image/v1/images/edits` |
+| `video-generation` | 视频任务（不计 token） | Bearer | `video-generation/v1/videos`、`video-generation/v1/video/generations/:taskID` |
+| `image-generation` | 图片生成/编辑（按 token 计费） | Bearer | `image-generation/v1/images/generations`、`image-generation/v1/images/edits` |
 | `gemini` | **未实现且未登记路由** | — | 404 |
 
 > 分层、边界、事务与并发语义见 [`docs/architecture.md`](docs/architecture.md)；领域词见 [`docs/glossary.md`](docs/glossary.md)；接入新协议见 [`parser/AGENTS.md`](parser/AGENTS.md)。
@@ -129,11 +129,11 @@ curl http://localhost:8888/proxy/<provider>/openai/v1/chat/completions \
 `404 {"error":{"message":"not found"}}`，不鉴权、不访问上游、不写 `request_logs`。路径：
 
 ```
-openai            v1/chat/completions、v1/models(GET)
-openai-responses  v1/responses、v1/models(GET)
-anthropic         v1/messages、v1/models(GET)、v1/files[/:fileID[/content]]
-image             v1/images/generations、v1/images/edits
-video             video/generation/v1/videos、video/status/v1/video/generations/:taskID
+openai            v1/chat/completions、v1/models
+openai-responses  v1/responses、v1/models
+anthropic         v1/messages、v1/models、v1/files[/:fileID[/content]]
+image-generation  v1/images/generations、v1/images/edits
+video-generation  v1/videos、v1/video/generations/:taskID
 ```
 
 - `:provider`：Provider 的 `type`（管理台配置的唯一标识，如 `openai`）
@@ -164,7 +164,7 @@ curl http://localhost:8888/proxy/openai/openai-responses/v1/responses \
   -d '{"model":"gpt-4o","input":"hi","stream":false}'
 
 # 图片生成（MiniMax 协议；编辑把末段换成 v1/images/edits 并加 images 数组）
-curl http://localhost:8888/proxy/minimax/image/v1/images/generations \
+curl http://localhost:8888/proxy/minimax/image-generation/v1/images/generations \
   -H "Authorization: Bearer <key>" -H "Content-Type: application/json" \
   -d '{"model":"MiniMax-H3-Image","prompt":"a cat","n":1}'
 ```

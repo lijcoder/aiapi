@@ -228,7 +228,7 @@ func TestRouteVideoGenerationAndStatus(t *testing.T) {
 	}
 
 	// 1. 视频生成：校验模型、改写 provider_model、透传上游并写 request_logs（format=video-generation）
-	req := httptest.NewRequest(http.MethodPost, "/proxy/kling/video/generation/v1/videos", bytes.NewBufferString(`{"model":"kling-4.0","prompt":"cat"}`))
+	req := httptest.NewRequest(http.MethodPost, "/proxy/kling/video-generation/v1/videos", bytes.NewBufferString(`{"model":"kling-4.0","prompt":"cat"}`))
 	req.Header.Set("Authorization", "Bearer sk-test")
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
@@ -243,7 +243,7 @@ func TestRouteVideoGenerationAndStatus(t *testing.T) {
 	}
 
 	// 2. 视频生成缺少模型：被 AuthModel 拦截为 404
-	req = httptest.NewRequest(http.MethodPost, "/proxy/kling/video/generation/v1/videos", bytes.NewBufferString(`{"prompt":"cat"}`))
+	req = httptest.NewRequest(http.MethodPost, "/proxy/kling/video-generation/v1/videos", bytes.NewBufferString(`{"prompt":"cat"}`))
 	req.Header.Set("Authorization", "Bearer sk-test")
 	rec = httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
@@ -253,7 +253,7 @@ func TestRouteVideoGenerationAndStatus(t *testing.T) {
 
 	// 3. 状态查询：无 body / 无 model 也放行，query 参数原样透传
 	gotMethod, gotPath, gotQuery, gotBody = "", "", "", ""
-	req = httptest.NewRequest(http.MethodGet, "/proxy/kling/video/status/v1/video/generations/task-123?id=task-123", nil)
+	req = httptest.NewRequest(http.MethodGet, "/proxy/kling/video-generation/v1/video/generations/task-123?id=task-123", nil)
 	req.Header.Set("Authorization", "Bearer sk-test")
 	rec = httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
@@ -265,7 +265,7 @@ func TestRouteVideoGenerationAndStatus(t *testing.T) {
 	}
 
 	// 4. 状态查询无 Key：401
-	rec = serve(e, http.MethodGet, "/proxy/kling/video/status/v1/video/generations/task-123?id=task-123", "")
+	rec = serve(e, http.MethodGet, "/proxy/kling/video-generation/v1/video/generations/task-123?id=task-123", "")
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("video status without key expect 401, got %d", rec.Code)
 	}
@@ -311,7 +311,7 @@ func TestRouteImageGenerationAndEdit(t *testing.T) {
 	}
 
 	// 1. 文生图：白名单路径原样透传，模型改写生效，usage 写入 usage_records
-	req := httptest.NewRequest(http.MethodPost, "/proxy/minimax/image/v1/images/generations", bytes.NewBufferString(`{"model":"MiniMax-H3-Image","prompt":"cat"}`))
+	req := httptest.NewRequest(http.MethodPost, "/proxy/minimax/image-generation/v1/images/generations", bytes.NewBufferString(`{"model":"MiniMax-H3-Image","prompt":"cat"}`))
 	req.Header.Set("Authorization", "Bearer sk-test")
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
@@ -344,7 +344,7 @@ func TestRouteImageGenerationAndEdit(t *testing.T) {
 	}
 
 	// 2. 图片编辑：同一入口，路径由用户拼
-	req = httptest.NewRequest(http.MethodPost, "/proxy/minimax/image/v1/images/edits", bytes.NewBufferString(`{"model":"MiniMax-H3-Image","prompt":"replace","images":[{"image_url":"https://example.com/a.jpg"}]}`))
+	req = httptest.NewRequest(http.MethodPost, "/proxy/minimax/image-generation/v1/images/edits", bytes.NewBufferString(`{"model":"MiniMax-H3-Image","prompt":"replace","images":[{"image_url":"https://example.com/a.jpg"}]}`))
 	req.Header.Set("Authorization", "Bearer sk-test")
 	rec = httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
@@ -356,7 +356,7 @@ func TestRouteImageGenerationAndEdit(t *testing.T) {
 	}
 
 	// 3. 缺少 model：被 AuthModel 拦截为 404
-	req = httptest.NewRequest(http.MethodPost, "/proxy/minimax/image/v1/images/generations", bytes.NewBufferString(`{"prompt":"cat"}`))
+	req = httptest.NewRequest(http.MethodPost, "/proxy/minimax/image-generation/v1/images/generations", bytes.NewBufferString(`{"prompt":"cat"}`))
 	req.Header.Set("Authorization", "Bearer sk-test")
 	rec = httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
@@ -436,6 +436,8 @@ func TestRouteUnknownPathNotFound(t *testing.T) {
 		{http.MethodPost, "/proxy/default/gemini/v1beta/models/gemini-2.5-flash:generateContent"},
 		{http.MethodGet, "/proxy/default/openai/v1/models/extra"},
 		{http.MethodGet, "/proxy/default/openai/v1/files"},
+		{http.MethodPost, "/proxy/default/image/v1/images/generations"},
+		{http.MethodPost, "/proxy/default/video/generation/v1/videos"},
 	}
 	for _, tc := range cases {
 		rec := serve(e, tc.method, tc.path, "Bearer sk-test")
