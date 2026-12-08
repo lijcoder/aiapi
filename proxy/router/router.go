@@ -5,6 +5,7 @@ package router
 import (
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -49,11 +50,17 @@ func (w *EchoResponseWrite) Write(body []byte) (int, error) {
 //     非 GET 的同路径请求不匹配此路由，落回通配路由按转发请求处理
 //   - ANY /:provider/video/generation/*：视频生成（鉴权 + 模型/余额校验 + 改写 + 转发 + 日志）
 //   - ANY /:provider/video/status/*：视频任务状态查询（鉴权 + 转发 + 日志，不校验模型与余额）
+//   - ANY /:provider/:format/v1/files*：本地文件接口（按 format 选协议实现，不转发上游）
 //   - ANY /:provider/:format/*：转发请求，透传到上游 Provider
 func Register(g *echo.Group) {
 	g.GET("/:provider/:format/v1/models", modelsProcess)
 	g.Any("/:provider/video/generation/*", videoGenerationProcess)
 	g.Any("/:provider/video/status/*", videoStatusProcess)
+	// 文件接口：按协议前缀注册，具体路径优先于下面的 directProcess 通配路由。
+	for _, prefix := range parser.FileRoutePrefixes() {
+		g.Any("/:provider/:format/"+prefix, fileProcess)
+		g.Any("/:provider/:format/"+prefix+"/*", fileProcess)
+	}
 	g.Any("/:provider/:format/*", directProcess)
 }
 
@@ -91,6 +98,55 @@ func videoStatusProcess(c echo.Context) error {
 	}
 	req.Format = parser.FormatVideoGeneration
 	return proxy.HandleVideoStatus(req)
+}
+
+// fileProcess 本地文件接口入口：format 决定协议实现，不转发上游。
+func fileProcess(c echo.Context) error {
+	fp := parser.GetFileParser(c.Param("format"))
+	if fp == nil {
+		return c.JSON(http.StatusNotFound, map[string]any{
+			"type":  "error",
+			"error": map[string]any{"type": "not_found_error", "message": "unsupported file api format"},
+		})
+	}
+	req, err := buildFileRequest(c)
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]any{
+			"type":  "error",
+			"error": map[string]any{"type": "invalid_request_error", "message": "invalid multipart form"},
+		})
+	}
+	return proxy.HandleFile(req, fp)
+}
+
+// buildFileRequest 把 echo 请求翻译为文件接口请求：
+// 路径取 /proxy/:provider/:format 之后的部分；上传时统一解析一次 multipart。
+func buildFileRequest(c echo.Context) (types.ProxyFileRequest, error) {
+	provider := c.Param("provider")
+	format := c.Param("format")
+	prefix := "/proxy/" + provider + "/" + format + "/"
+
+	req := types.ProxyFileRequest{
+		Format:    format,
+		Provider:  provider,
+		Method:    c.Request().Method,
+		Path:      strings.TrimPrefix(c.Request().URL.Path, prefix),
+		Query:     c.QueryParams(),
+		Headers:   c.Request().Header,
+		Writer:    NewEchoResponseWrite(c),
+		StartTime: time.Now(),
+		Ctx:       c.Request().Context(),
+	}
+	if c.Request().Method == http.MethodPost {
+		if err := c.Request().ParseMultipartForm(32 << 20); err != nil {
+			return types.ProxyFileRequest{}, err
+		}
+		req.Form = c.Request().MultipartForm.Value
+		if files := c.Request().MultipartForm.File["file"]; len(files) > 0 {
+			req.File = files[0]
+		}
+	}
+	return req, nil
 }
 
 // buildProxyRequest 从 echo 上下文提取代理请求参数

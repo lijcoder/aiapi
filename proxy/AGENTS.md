@@ -11,16 +11,18 @@
 - 不可中断的收尾操作（如写日志）注册为 `AddFinally`。
 - handler 应能独立于 Echo 与真实数据库做单元测试。
 
-现有四条链路（`proxy/direct.go`）：
+现有五条链路（`proxy/direct.go` 与 `proxy/file.go`）：
 
 ```
 转发     ParseRequest → AuthKey → AuthModel → BudgetCheck → LoadConfig → RewriteModel → Forward → ParseUsage → Record  (+ Finally: Log)
 视频生成 ParseRequest → AuthKey → AuthModel → BudgetCheck → LoadConfig → RewriteModel → Forward  (+ Finally: Log)
 视频查询 ParseRequest → AuthKey → LoadConfig → Forward  (+ Finally: Log)
 元数据   ParseRequest → AuthKey → ListModels
+文件     ParseFileRequest → AuthKeyFile → DispatchFile
 ```
 
 `AuthKey`（Key/用户校验，所有链路共用）与 `AuthModel`（模型定价 + 白名单，仅转发链路）是两个独立 handler，新链路按需取用。
+文件链路是本地处理（不转发、不写 `request_logs`、不计费），`format` 由 `parser.GetFileParser` 选协议实现；`AuthKeyFile` 复用同一个 `service.ApiKeyService.Authenticate`。
 
 ## 新增 handler
 

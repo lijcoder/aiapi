@@ -18,6 +18,8 @@
 
 ## 新增协议
 
+文件接口按同一思路扩展：在 `parser/file_<协议>.go` 实现 `FileParser`（端点解析、鉴权头、上传字段校验、响应序列化），并在 `GetFileParser` 注册；路由已按 `FileRoutePrefixes` 统一注册，不需要改路由。
+
 1. 在 `parser/` 下新增解析器，实现 `Parser` 接口（`parser/interface.go`），并加编译期断言（现有三个解析器都有）。
 2. 在 `parser/interface.go` 注册，让 `GetParser` 返回它；未实现的 format 显式返回 `nil`，不要返回半成品。
 3. 模型名成对实现：`ParseModel`（提取，供鉴权/计价）与 `ReplaceModel`（替换为上游模型名，供转发）。请求体顶层的实现复用 `parser/util.ReplaceTopLevelModel`；模型名在别处的协议自行处理，并保证**无需改写时原样返回入参 body、字节零变动**。

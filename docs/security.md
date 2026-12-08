@@ -24,7 +24,7 @@
 
 `GET /i/:token` 不挂任何鉴权中间件，访问凭据是不可枚举的随机 token（16 字节随机数的 base64url）。token 泄露即可在有效期内读取图片；过期（默认 24 小时）或删除后立即 404。不要把它当私有文件存储使用。
 
-Anthropic Files API 兼容端点（`/anthropic/v1/files/**`）则走 API Key 鉴权，且只允许上传者本人读写自己的文件。
+文件接口（`/proxy/:provider/:format/v1/files/**`）走 API Key 鉴权，且只允许上传者本人读写自己的文件。
 
 参数（TTL、cookie 名、token 字节数）定义在 `manager/base/constant.go`，会话业务封装在 `service` 的 `SessionService`：
 

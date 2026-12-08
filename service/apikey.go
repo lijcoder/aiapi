@@ -3,9 +3,17 @@ package service
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"strings"
 
 	"github.com/lijcoder/aiapi/store"
 	"github.com/lijcoder/aiapi/store/model"
+)
+
+// API Key 鉴权失败分类。代理与文件接口共用同一套判定与错误文案。
+var (
+	ErrAPIKeyMissing = errors.New("missing api key")
+	ErrAPIKeyInvalid = errors.New("invalid api key")
 )
 
 // ApiKeyHash 计算 API Key 的存储哈希（SHA-256 hex）。
@@ -127,6 +135,24 @@ func (s *ApiKeyService) GetKeyAndUser(apiKey string) (*model.ApiKey, *model.User
 	u, err := store.C().User().GetByID(k.UserID)
 	if err != nil {
 		return k, nil, err
+	}
+	return k, u, nil
+}
+
+// Authenticate 校验 API Key 并返回关联的用户，失败时返回可分类的错误。
+func (s *ApiKeyService) Authenticate(apiKey string) (*model.ApiKey, *model.User, error) {
+	if strings.TrimSpace(apiKey) == "" {
+		return nil, nil, ErrAPIKeyMissing
+	}
+	k, u, err := s.GetKeyAndUser(apiKey)
+	if err != nil {
+		return nil, nil, err
+	}
+	if k == nil {
+		return nil, nil, ErrAPIKeyInvalid
+	}
+	if u == nil {
+		return nil, nil, ErrUserDisabled
 	}
 	return k, u, nil
 }

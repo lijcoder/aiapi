@@ -2,7 +2,6 @@ package types
 
 import (
 	"context"
-	"mime/multipart"
 	"net/http"
 	"time"
 
@@ -29,9 +28,6 @@ type ProxyRequest struct {
 	Headers   map[string][]string
 	StartTime time.Time
 
-	// File 是 multipart 上传的文件（仅文件 API 链路使用；转发链路为 nil）。
-	File *multipart.FileHeader
-
 	// Ctx 请求生命周期 context（标准库类型，与具体 HTTP 框架无关）。
 	// 由框架适配层注入（如 echo 适配层传 c.Request().Context()），
 	// 客户端断开时框架会取消它，proxy 用它取消发往上游的请求。
@@ -51,8 +47,6 @@ type Context struct {
 	Query                              map[string][]string
 	OrigHeaders                        map[string][]string
 	StartTime                          time.Time
-	File                               *multipart.FileHeader
-	FileID                             string
 	UserID                             int64
 	ApiKeyID                           int64
 	UserUnlimited                      bool
@@ -135,6 +129,5 @@ func NewContext(req ProxyRequest, p parser.Parser) *Context {
 		OrigHeaders:  req.Headers,
 		StartTime:    req.StartTime,
 		ProviderType: req.Provider,
-		File:         req.File,
 	}
 }

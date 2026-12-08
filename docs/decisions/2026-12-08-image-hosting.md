@@ -20,7 +20,7 @@
 4. **访问与回收分离**：访问层按 `expires_at` 精确 404；物理层每天 02:00 清理 `expires_at <= 昨天 23:59:59` 的行与文件（按 sha256 引用计数，删文件失败由孤儿扫描兜底）。
    用户主动删除时立即删行，并在没有其他行引用该 sha256 时删除物理文件；过期清理是批量兜底。
 5. **自动转存放二期**：本期不碰 proxy 的 `Forward`，AI 生成结果转存与响应 URL 改写后续在同一存储底座上实现。
-6. **Anthropic Files API 门面**：新增 `filesapi/`，提供上传、元数据查询、内容下载与删除（不提供列表，显式 404）。响应 `id` 是外链 URL；`<id>` 用通配路由接收，兼容完整外链、`/i/<token>`、裸 token 与 `file_<token>`。鉴权复用 proxy 的 `AuthKey`（API Key），错误按 Anthropic 形态输出；文件与图床共用 TTL、配额与清理。
+6. **文件接口协议化**：文件接口挂在 `/proxy/:provider/:format/v1/files*`，由 `parser.FileParser` 按 format 分发（当前 Anthropic；openai/gemini 后续只加实现，不改路由）。`ProxyFileRequest` / `FileContext` / `FilePipeline` 独立于转发链路，鉴权与代理共用 `service.ApiKeyService.Authenticate`。响应 `id` 是外链 URL；`<id>` 兼容完整外链、`/i/<token>`、裸 token 与 `file_<token>`；不实现列表。
 
 ## 否决的方案
 

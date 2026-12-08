@@ -37,7 +37,7 @@
 |------|------|------|----------|
 | 入口 | 参数解析、日志/DB 初始化、启动 | `main.go` | — |
 | 静态资源 | 前端 `embed` 与 SPA fallback | `frontend.go` | 在它之后注册新路由（会被 SPA 吞掉） |
-| 图床公开访问 | 无鉴权读图 `GET /i/:token` 与 Anthropic Files API 门面 | `filehost/`、`filesapi/` | 在它之后注册路由 |
+| 图床公开访问 | 无鉴权读图 `GET /i/:token` | `filehost/` | 在它之后注册路由 |
 | 框架适配 | 建路由组 + 全局中间件 | `framework/echo.go` | 往里写业务逻辑 |
 | 路由适配 | 注册路由、参数提取、响应写入 | `proxy/router/`、`manager/router/` | 在 handler 里读 `c.Param` 以外的框架细节 |
 | 编排 | 组装并执行 Pipeline | `proxy/direct.go`、`proxy/pipeline.go` | 在 direct.go 实现具体业务 |
