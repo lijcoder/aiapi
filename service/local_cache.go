@@ -8,7 +8,7 @@ import (
 
 // 本地缓存命名空间集中在此声明，便于统一盘点进程内所有本地内存缓存。
 const (
-	// CacheNameSystemSettings 系统配置本地缓存（由定时任务按 cache_sync_keys 按需同步）。
+	// CacheNameSystemSettings 系统配置本地缓存（由定时任务按代码内置且标记为缓存的 Key 列表同步）。
 	CacheNameSystemSettings = "system_settings"
 )
 
@@ -41,7 +41,7 @@ func newDefaultLocalCache() *LocalCacheService {
 		buckets: make(map[string]*localCacheBucket),
 	}
 	// 集中注册所有内置本地缓存清单
-	s.Register(CacheNameSystemSettings, "系统配置本地缓存（按 cache_sync_keys 定时同步）")
+	s.Register(CacheNameSystemSettings, "系统配置本地缓存（按代码内置且标记为缓存的 Key 列表定时同步）")
 	return s
 }
 

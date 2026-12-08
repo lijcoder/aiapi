@@ -73,13 +73,6 @@ func setupRouterTest(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed proxy file switch: %v", err)
 	}
-	if err := store.C().Setting().Create(&model.SystemSetting{
-		Key:       constant.SettingKeyCacheSyncKeys,
-		Value:     `["file_host_enabled","file_host_ttl_hours","file_host_max_size_mb","file_host_user_quota_mb","file_host_public_base_url","file_host_allowed_mimes","proxy_file_enabled"]`,
-		ValueType: "json",
-	}); err != nil {
-		t.Fatalf("seed cache_sync_keys: %v", err)
-	}
 	refreshSettings(t)
 }
 

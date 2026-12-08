@@ -6,7 +6,7 @@
       </template>
 
       <n-alert type="info" :bordered="false" style="margin-bottom:16px">
-        代理链路所需的系统配置由后台定时任务每 1 分钟按需同步到本地内存缓存（同步范围由 <code>cache_sync_keys</code> 决定），保存后将在下次定时刷新时生效。
+        代理链路所需的系统配置由后台定时任务每 1 分钟同步到本地内存缓存，保存后将在下次定时刷新时生效。
       </n-alert>
 
       <n-spin :show="loading">
@@ -15,100 +15,39 @@
         </div>
 
         <div v-else style="display:flex;flex-direction:column;gap:14px">
-          <div
-            v-for="item in settings"
+          <!-- 无分类配置：一级平铺 -->
+          <SettingItem
+            v-for="item in settingGroups.ungrouped"
             :key="item.key"
-            style="border:1px solid #efeff5;border-radius:6px;padding:14px 16px;background:#fff"
-          >
-            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap">
-              <div style="flex:1;min-width:240px">
-                <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
-                  <span style="font-weight:600;font-size:14px;color:#222">{{ settingLabel(item.key) }}</span>
-                  <n-tag size="tiny" :bordered="false">{{ item.key }}</n-tag>
-                  <n-tag size="tiny" type="info" :bordered="false">{{ item.value_type }}</n-tag>
-                </div>
-                <div style="font-size:13px;color:#666;line-height:1.5">
-                  {{ item.description || '无说明' }}
-                </div>
-                <div style="font-size:12px;color:#999;margin-top:6px">
-                  最近更新：{{ formatTime(item.updated_at) }}
-                </div>
-              </div>
+            :item="item"
+            :saving="!!saving[item.key]"
+            @save="(value) => saveValue(item, value)"
+          />
 
-              <!-- bool 类型：直接开关切换 -->
-              <div v-if="item.value_type === 'bool'" style="display:flex;align-items:center;gap:10px;padding-top:4px">
-                <n-switch
-                  :value="item.value === 'true'"
-                  :loading="!!saving[item.key]"
-                  @update:value="(val) => saveBool(item, val)"
-                >
-                  <template #checked>开启</template>
-                  <template #unchecked>关闭</template>
-                </n-switch>
-              </div>
-
-              <!-- cache_sync_keys：多选下拉框 -->
-              <div v-else-if="item.key === 'cache_sync_keys'" style="display:flex;align-items:center;gap:8px;min-width:340px;flex:1;max-width:460px">
-                <n-select
-                  v-model:value="drafts[item.key]"
-                  multiple
-                  clearable
-                  filterable
-                  tag
-                  placeholder="选择需要同步到本地缓存的配置 Key"
-                  :options="syncKeyOptions"
-                  style="flex:1"
+          <!-- 有分类配置：按分类折叠 -->
+          <n-collapse v-if="settingGroups.groups.length" v-model:expanded-names="expandedGroups">
+            <n-collapse-item
+              v-for="group in settingGroups.groups"
+              :key="group.name"
+              :name="group.name"
+            >
+              <template #header>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <span style="font-weight:600;font-size:14px;color:#222">{{ group.name }}</span>
+                  <n-tag size="tiny" type="info" :bordered="false">{{ group.items.length }} 项</n-tag>
+                </div>
+              </template>
+              <div style="display:flex;flex-direction:column;gap:14px">
+                <SettingItem
+                  v-for="item in group.items"
+                  :key="item.key"
+                  :item="item"
+                  :saving="!!saving[item.key]"
+                  @save="(value) => saveValue(item, value)"
                 />
-                <n-button
-                  type="primary"
-                  size="small"
-                  :loading="!!saving[item.key]"
-                  :disabled="!isDirty(item)"
-                  @click="saveSyncKeys(item)"
-                >
-                  保存
-                </n-button>
               </div>
-
-              <!-- json / 其它文本类型 -->
-              <div v-else-if="item.value_type === 'json'" style="display:flex;flex-direction:column;gap:8px;min-width:340px;flex:1;max-width:460px">
-                <n-input
-                  v-model:value="drafts[item.key]"
-                  type="textarea"
-                  :autosize="{ minRows: 2, maxRows: 6 }"
-                  placeholder="请输入合法 JSON"
-                />
-                <div style="display:flex;justify-content:flex-end">
-                  <n-button
-                    type="primary"
-                    size="small"
-                    :loading="!!saving[item.key]"
-                    :disabled="!isDirty(item)"
-                    @click="saveText(item)"
-                  >
-                    保存
-                  </n-button>
-                </div>
-              </div>
-
-              <div v-else style="display:flex;align-items:center;gap:8px;min-width:280px;flex:1;max-width:420px">
-                <n-input
-                  v-model:value="drafts[item.key]"
-                  size="small"
-                  :placeholder="item.value_type === 'int' ? '请输入整数' : '请输入配置值'"
-                />
-                <n-button
-                  type="primary"
-                  size="small"
-                  :loading="!!saving[item.key]"
-                  :disabled="!isDirty(item)"
-                  @click="saveText(item)"
-                >
-                  保存
-                </n-button>
-              </div>
-            </div>
-          </div>
+            </n-collapse-item>
+          </n-collapse>
         </div>
       </n-spin>
     </n-card>
@@ -116,59 +55,45 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
-import { NCard, NButton, NAlert, NSpin, NTag, NSwitch, NSelect, NInput, useMessage } from 'naive-ui'
+import { computed, onMounted, reactive, ref } from 'vue'
+import {
+  NAlert, NButton, NCard, NCollapse, NCollapseItem, NSpin, NTag, useMessage
+} from 'naive-ui'
+import SettingItem from '../../components/SettingItem.vue'
 import { listSystemSettings, updateSystemSetting } from '../../api'
-import { formatTime } from '../../utils'
 
 const message = useMessage()
 const loading = ref(false)
 const settings = ref([])
-const drafts = reactive({})
 const saving = reactive({})
+const expandedGroups = ref([])
+const seenGroups = new Set()
 
-const labelMap = {
-  request_log_enabled: '代理请求日志记录',
-  cache_sync_keys: '本地缓存按需同步项',
-}
-
-function settingLabel(key) {
-  return labelMap[key] || key
-}
-
-const syncKeyOptions = computed(() =>
-  settings.value
-    .filter((s) => s.key !== 'cache_sync_keys')
-    .map((s) => ({
-      label: `${settingLabel(s.key)} (${s.key})`,
-      value: s.key,
-    }))
-)
-
-function parseStringArray(raw) {
-  try {
-    const arr = JSON.parse(raw || '[]')
-    return Array.isArray(arr) ? arr.map(String) : []
-  } catch {
-    return []
+// 后端返回的 category 决定分组；无 category 的配置保持一级平铺。
+const settingGroups = computed(() => {
+  const ungrouped = []
+  const byCategory = new Map()
+  for (const item of settings.value) {
+    if (!item.category) {
+      ungrouped.push(item)
+      continue
+    }
+    let group = byCategory.get(item.category)
+    if (!group) {
+      group = { name: item.category, items: [] }
+      byCategory.set(item.category, group)
+    }
+    group.items.push(item)
   }
-}
+  return { ungrouped, groups: [...byCategory.values()] }
+})
 
-function initDraft(item) {
-  if (item.key === 'cache_sync_keys') {
-    drafts[item.key] = parseStringArray(item.value)
-  } else {
-    drafts[item.key] = item.value
+function syncExpandedGroups() {
+  for (const group of settingGroups.value.groups) {
+    if (seenGroups.has(group.name)) continue
+    seenGroups.add(group.name)
+    expandedGroups.value.push(group.name)
   }
-}
-
-function isDirty(item) {
-  if (item.key === 'cache_sync_keys') {
-    const curr = JSON.stringify(drafts[item.key] || [])
-    const orig = JSON.stringify(parseStringArray(item.value))
-    return curr !== orig
-  }
-  return (drafts[item.key] ?? '') !== item.value
 }
 
 async function loadSettings() {
@@ -176,9 +101,7 @@ async function loadSettings() {
   try {
     const data = await listSystemSettings()
     settings.value = data || []
-    for (const item of settings.value) {
-      initDraft(item)
-    }
+    syncExpandedGroups()
   } catch (e) {
     message.error(e.msg || '加载系统配置失败')
   } finally {
@@ -186,46 +109,12 @@ async function loadSettings() {
   }
 }
 
-function applyUpdated(updated) {
-  const idx = settings.value.findIndex((s) => s.key === updated.key)
-  if (idx >= 0) {
-    settings.value[idx] = updated
-  }
-  initDraft(updated)
-}
-
-async function saveBool(item, val) {
+async function saveValue(item, value) {
   saving[item.key] = true
   try {
-    const updated = await updateSystemSetting(item.key, val ? 'true' : 'false')
-    applyUpdated(updated)
-    message.success('配置已保存，将在下次定时刷新后生效')
-  } catch (e) {
-    message.error(e.msg || '保存配置失败')
-  } finally {
-    saving[item.key] = false
-  }
-}
-
-async function saveSyncKeys(item) {
-  saving[item.key] = true
-  try {
-    const raw = JSON.stringify(drafts[item.key] || [])
-    const updated = await updateSystemSetting(item.key, raw)
-    applyUpdated(updated)
-    message.success('同步列表已保存，将在下次定时刷新后生效')
-  } catch (e) {
-    message.error(e.msg || '保存配置失败')
-  } finally {
-    saving[item.key] = false
-  }
-}
-
-async function saveText(item) {
-  saving[item.key] = true
-  try {
-    const updated = await updateSystemSetting(item.key, drafts[item.key] ?? '')
-    applyUpdated(updated)
+    const updated = await updateSystemSetting(item.key, value)
+    const idx = settings.value.findIndex((s) => s.key === updated.key)
+    if (idx >= 0) settings.value[idx] = updated
     message.success('配置已保存，将在下次定时刷新后生效')
   } catch (e) {
     message.error(e.msg || '保存配置失败')
