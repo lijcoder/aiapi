@@ -51,9 +51,9 @@ var proxyRoutes = []proxyRoute{
 	// Anthropic Files API（本地处理，不转发上游）
 	{method: http.MethodPost, format: parser.FormatAnthropic, path: "v1/files", kind: kindFile},
 	{method: http.MethodGet, format: parser.FormatAnthropic, path: "v1/files", kind: kindFile}, // 列表显式 404
-	{method: http.MethodGet, format: parser.FormatAnthropic, path: "v1/files/:fileID", kind: kindFile},
-	{method: http.MethodDelete, format: parser.FormatAnthropic, path: "v1/files/:fileID", kind: kindFile},
-	{method: http.MethodGet, format: parser.FormatAnthropic, path: "v1/files/:fileID/content", kind: kindFile},
+	// fileID 可能是完整外链（含 /），只能用尾部 * 捕获；解析器仍会校验 ID，未知 ID 返回 404。
+	{method: http.MethodGet, format: parser.FormatAnthropic, path: "v1/files/*", kind: kindFile},
+	{method: http.MethodDelete, format: parser.FormatAnthropic, path: "v1/files/*", kind: kindFile},
 
 	// 图片生成/编辑
 	{method: http.MethodPost, format: parser.FormatImageGeneration, path: "v1/images/generations", kind: kindImage},

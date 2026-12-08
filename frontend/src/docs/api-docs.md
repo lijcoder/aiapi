@@ -29,7 +29,7 @@
 ## 通用说明
 
 - **鉴权方式**：通过请求头 `Authorization: Bearer <YOUR_API_KEY>` 携带本平台签发的 API Key（调用 Anthropic 协议时也支持 `x-api-key: <YOUR_API_KEY>`）。
-- **路径白名单**：网关只接受下文列出的方法 + 完整路径；未登记的方法或路径（含未知 `:format`、错误子路径、未实现的 Gemini 协议）统一返回 `404 {"error":{"message":"not found"}}`，不会透传到上游。
+- **路径白名单**：网关只接受下文列出的方法 + 完整路径；未登记的方法或路径（含未知 `:format`、错误子路径、未实现的 Gemini 协议）不会透传到上游，通常返回 `404 {"error":{"message":"not found"}}`，路径存在但方法不支持时为 `405`。
 - **Path 变量说明**
 | 变量 | 说明 |
 | --- | --- |

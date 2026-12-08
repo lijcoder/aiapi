@@ -33,8 +33,9 @@
 
 ## 路由与元数据端点
 
-- 入口区分靠**路由注册**：`proxy/router/routes.go` 维护显式全路径白名单（`method` + `format` + `path` + 链路），`format` 用 `parser.Format*` 常量并直接作为 URL 前缀；未登记路径/方法由 `/proxy/*` 兜底 404。**确定性路径禁止新增 `*` 透传路由与 `Any` 方法**；`/proxy/*` 兜底可用 `Any`（只返回 404，不转发）。
-- 上游路径从请求 URL 截取（`upstreamPath`），不再依赖 `c.Param("*")`；新增端点必须改路由表并补测试。
+- 入口区分靠**路由注册**：`proxy/router/routes.go` 维护显式全路径白名单（method + format + path + 链路），`format` 用 `parser.Format*` 常量并直接作为 URL 前缀；未登记路径由 `/proxy/*` 兜底 404，未支持方法不进 Pipeline。**确定性路径禁止 `*` 透传与 `Any`**；`/proxy/*` 兜底可用 `Any`（只返回 404，不转发）。
+- 文件 ID 可含 `/`，`v1/files/*` 是唯一允许的例外，只进本地文件解析器，不转发上游。
+- 上游路径用 `upstreamPath` 截取；新增端点必须改路由表并补测试。
 - 元数据端点（不依赖上游）：组装自己的 Pipeline，**不挂 `Log`、不经 `Forward`、不计费、不写 `request_logs`**。
 - 错误日志打印收敛在共享的 `logErrors`，不要各写一份。
 

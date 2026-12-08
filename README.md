@@ -131,14 +131,14 @@ curl http://localhost:8888/proxy/<provider>/openai/v1/chat/completions \
 ```
 openai            v1/chat/completions、v1/models
 openai-responses  v1/responses、v1/models
-anthropic         v1/messages、v1/models、v1/files[/:fileID[/content]]
+anthropic         v1/messages、v1/models、v1/files[/<id>[/content]]
 image-generation  v1/images/generations、v1/images/edits
 video-generation  v1/videos、v1/video/generations/:taskID
 ```
 
 - `:provider`：Provider 的 `type`（管理台配置的唯一标识，如 `openai`）
-- `:fileID`：文件 token（`file_<token>` 或裸 token）；完整外链作为路径参数时必须 URL 编码
-- 每个入口只接受登记的方法；未登记方法 404
+- 文件 ID：裸 token、`file_<token>` 或完整外链（可含 `/`，无需编码）
+- 每个入口只接受登记的方法；未支持的方法不会转发
 - 上游完整 URL = `Provider.config.domain` + `/` + `:provider` 之后的路径，因此 `domain` 不要以 `/` 结尾
 
 鉴权头按协议不同（见上表）：`openai` / `openai-responses` 用 `Authorization: Bearer <API Key>`，`anthropic` 用 `x-api-key`。这里传的是 **aiapi 签发的 Key**，不是上游 Key。
@@ -220,9 +220,9 @@ Anthropic 按自己的列表结构输出，`openai-responses` 沿用 OpenAI 形�
 curl -X POST https://<host>/proxy/<provider>/anthropic/v1/files -H "x-api-key: sk-..." -F "file=@cat.png"
 ```
 
-返回的 `id` 是外链 URL（需先配置 `file_host_public_base_url`，否则 400）。路径参数用裸 token 或
-`file_<token>`；**完整外链必须 URL 编码**（如 `encodeURIComponent`），未编码会因含 `/` 被拆段而 404。
-`GET .../<id>/content` 下载内容，列表不提供；文件与图床共用 TTL 与配额。
+返回的 `id` 是外链 URL（需先配置 `file_host_public_base_url`，否则 400）。路径参数可传裸 token、
+`file_<token>` 或完整外链（含 `/`，无需编码）；`GET .../<id>/content` 下载内容，列表不提供；
+文件与图床共用 TTL 与配额。
 
 `proxy_file_enabled` 是文件接口总开关（默认关闭）；开启后可用，关闭时全部 404。
 
