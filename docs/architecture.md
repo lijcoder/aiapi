@@ -67,7 +67,7 @@ constant / log：最底层，谁都可以依赖；它们不反向依赖任何业
 ### proxy
 
 - `proxy/direct.go` 只组装 Pipeline，不实现业务（见 [`../proxy/AGENTS.md`](../proxy/AGENTS.md)）。
-- `proxy/router/` 负责把 echo 上下文适配成 `types.ProxyRequest` 并区分入口；**入口区分靠路由注册，不在运行时按 path 判定**（echo 静态段优先于通配符 `*`：`GET /:provider/:format/v1/models` → `HandleModels`，其余 → `Handle`）。
+- `proxy/router/` 把 echo 上下文适配成 `types.ProxyRequest` 并区分入口；**入口区分靠路由注册**：`routes.go` 维护显式全路径白名单，每条路由绑定 `Handle` / `HandleModels` / `HandleFile` / 图片视频链路；未登记路径由 `/proxy/*` 兜底 404（兼挡 SPA fallback）。
 - `Forward` 只负责 HTTP 转发与响应透传：发起上游请求、复制安全响应头、写回客户端、缓存原始响应；不做协议解析、用量统计或计费。响应完成后由独立 handler 消费缓存数据。
 - **转发只使用 `providers.config.headers` 作为上游请求头**，客户端请求头不转发（含 `Content-Type`）；客户端请求头仅用于提取 Key 与写日志。
 

@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -174,10 +175,14 @@ func TestFileRouteUploadGetContentDelete(t *testing.T) {
 		t.Fatalf("unexpected upload body: %+v", obj)
 	}
 
-	// 完整外链作为 file_id
-	path := "/proxy/test/anthropic/v1/files/" + id
+	// 完整外链作为 file_id（显式路由是单段参数，完整外链必须 URL 编码）
+	path := "/proxy/test/anthropic/v1/files/" + url.PathEscape(id)
 	if rec := doRequest(e, http.MethodGet, path, routeTestKey); rec.Code != http.StatusOK {
 		t.Fatalf("retrieve status = %d (body=%s)", rec.Code, rec.Body.String())
+	}
+	// 未编码的完整外链会被拆成多段路径，落到 /proxy/* 兜底 404
+	if rec := doRequest(e, http.MethodGet, "/proxy/test/anthropic/v1/files/"+id, routeTestKey); rec.Code != http.StatusNotFound {
+		t.Fatalf("unencoded absolute id = %d, want 404", rec.Code)
 	}
 
 	// 裸 token
@@ -263,7 +268,7 @@ func TestFileProxySwitch(t *testing.T) {
 		t.Fatalf("upload with default switch = %d (body=%s)", rec.Code, rec.Body.String())
 	}
 	id := decodeID(t, rec)
-	path := "/proxy/test/anthropic/v1/files/" + id
+	path := "/proxy/test/anthropic/v1/files/" + url.PathEscape(id)
 
 	// 关闭文件接口总开关
 	if err := store.C().Setting().UpdateValue(constant.SettingKeyProxyFileEnabled, "false"); err != nil {

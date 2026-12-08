@@ -23,7 +23,7 @@
 ```
 
 `AuthKey`（Key/用户校验，所有链路共用）与 `AuthModel`（模型定价 + 白名单，仅转发链路）是两个独立 handler，新链路按需取用。
-文件链路本地处理（不转发、不写 `request_logs`、不计费），`fileProcess` 只做 echo 适配，协议由 `ParseFileRequest` 按 `format` 选择；`AuthKeyFile` 复用 `service.ApiKeyService.Authenticate`。
+文件链路本地处理（不转发、不写 `request_logs`、不计费），`handlerFor` 只做 echo 适配，协议由 `ParseFileRequest` 按 `format` 选择；`AuthKeyFile` 复用 `service.ApiKeyService.Authenticate`。
 
 ## 新增 handler
 
@@ -33,15 +33,16 @@
 
 ## 路由与元数据端点
 
-- 入口区分靠**路由注册**，不在运行时按 path 判定：echo 静态段优先于通配符 `*`，`GET /:provider/:format/v1/models` → `proxy.HandleModels`，`ANY /:provider/video/generation/*` → `proxy.HandleVideoGeneration`，`ANY /:provider/video/status/*` → `proxy.HandleVideoStatus`，`ANY /:provider/image/*` → 强制 `format=image-generation` 后走 `proxy.Handle`（生/编辑共用完整链路），其余 → `proxy.Handle`。
-- 元数据端点（不依赖上游）：组装自己的 Pipeline，**不挂 `Log`、不经 `Forward`、不计费、不写 `request_logs`**；具体路由没有通配参数，由 router 适配层补写 `req.Path` 供日志使用。
+- 入口区分靠**路由注册**：`proxy/router/routes.go` 维护显式全路径白名单（`prefix` + `path` + `format` + 链路），未登记路径由 `/proxy/*` 兜底 404；**禁止新增 `*` 透传路由**。
+- 上游路径从请求 URL 截取（`upstreamPath`），不再依赖 `c.Param("*")`；新增端点必须改路由表并补测试。
+- 元数据端点（不依赖上游）：组装自己的 Pipeline，**不挂 `Log`、不经 `Forward`、不计费、不写 `request_logs`**。
 - 错误日志打印收敛在共享的 `logErrors`，不要各写一份。
 
 ## 转发的硬约束
 
 - `Forward` 只做 HTTP 传输：构造请求、复制安全响应头、写回客户端、缓存原始响应；**不做协议解析、用量统计或计费**（后两者分别是 `ParseUsage` 与 `Record` 的职责）。
 - **只使用 `providers.config.headers` 作为上游请求头**，客户端请求头不转发（含 `Content-Type`）；客户端头仅用于提取 Key 与写日志。
-- 上游 URL = `config.domain` + `/` + 通配路径，因此 `domain` 不能以 `/` 结尾。
+- 上游 URL = `config.domain` + `/` + 路由表路径，因此 `domain` 不能以 `/` 结尾。
 - **不跟随上游 3xx**（`CheckRedirect` 返回 `http.ErrUseLastResponse`）：标准库只剥离 `Authorization` 等四个头，`x-api-key` 这类自定义凭证头会被转发到重定向目标。理由与代价见 [`../docs/decisions/2026-09-24-refuse-upstream-redirects.md`](../docs/decisions/2026-09-24-refuse-upstream-redirects.md)，有回归测试兜底。
 - 不得给上游 client 设总超时，也不得给 HTTP Server 设 `WriteTimeout`——长 SSE 会被误杀（根目录 RED-13）。
 

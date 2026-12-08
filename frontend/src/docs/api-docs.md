@@ -29,11 +29,12 @@
 ## 通用说明
 
 - **鉴权方式**：通过请求头 `Authorization: Bearer <YOUR_API_KEY>` 携带本平台签发的 API Key（调用 Anthropic 协议时也支持 `x-api-key: <YOUR_API_KEY>`）。
+- **路径白名单**：网关只接受下文列出的完整路径；未登记的路径（含未知 `:format`、错误子路径、未实现的 Gemini 协议）统一返回 `404 {"error":{"message":"not found"}}`，不会透传到上游。
 - **Path 变量说明**
 | 变量 | 说明 |
 | --- | --- |
 | `:provider` | 服务商标识（由管理员在后台配置，如 `openai`、`deepseek` 等），决定请求转发到哪个上游 |
-| `:format` | 协议格式，可选 `openai`、`openai-responses`、`anthropic`，决定鉴权头与返回列表的协议格式 |
+| `:format` | 协议格式段，当前支持 `openai`、`openai-responses`、`anthropic`，决定鉴权头与返回列表的协议格式 |
 
 ---
 
@@ -148,7 +149,7 @@ curl {{ORIGIN}}/proxy/<provider>/video/status/v1/video/generations/{taskId} \
 
 ## 三、图片生成与编辑调用
 
-面向 MiniMax H3 图片接口。生成与编辑共用 `/proxy/:provider/image/*` 入口，`image/` 之后的路径由客户端按上游协议自行拼接，例如 `v1/images/generations`（文生图）、`v1/images/edits`（图片编辑）。仅支持 JSON 请求体。
+面向 MiniMax H3 图片接口。生成与编辑各对应一个固定路径：`image/v1/images/generations`（文生图）、`image/v1/images/edits`（图片编辑）；未登记路径返回 404。仅支持 JSON 请求体。
 
 ### 1. 文生图
 
@@ -203,5 +204,5 @@ curl -X POST {{ORIGIN}}/proxy/<provider>/image/v1/images/edits \
 | --- | --- |
 | `401` | 缺少或无效的 API Key，或账号已被禁用 |
 | `402` | 账户余额不足或当前 API Key 额度已用尽 |
-| `404` | 指定的 `:provider` 或模型不存在，或当前 API Key 无权访问该模型 |
+| `404` | 请求路径未登记，或指定的 `:provider` 或模型不存在，或当前 API Key 无权访问该模型 |
 | `5xx` | 上游服务异常或网关内部错误 |
