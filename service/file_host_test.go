@@ -39,7 +39,23 @@ func setupFileHostTest(t *testing.T) *sqlx.DB {
 	oldDir := constant.DataDir
 	constant.DataDir = t.TempDir()
 	t.Cleanup(func() { constant.DataDir = oldDir })
+
+	if err := store.C().Setting().Create(&model.SystemSetting{
+		Key:       constant.SettingKeyCacheSyncKeys,
+		Value:     `["file_host_enabled","file_host_ttl_hours","file_host_max_size_mb","file_host_user_quota_mb","file_host_public_base_url","file_host_allowed_mimes","proxy_file_enabled"]`,
+		ValueType: "json",
+	}); err != nil {
+		t.Fatalf("seed cache_sync_keys: %v", err)
+	}
+	refreshFileSettings(t)
 	return db
+}
+
+func refreshFileSettings(t *testing.T) {
+	t.Helper()
+	if err := NewLocalCacheSettingService().Refresh(); err != nil {
+		t.Fatalf("refresh settings cache: %v", err)
+	}
 }
 
 func tinyPNG(t *testing.T, w, h int) []byte {
@@ -50,6 +66,14 @@ func tinyPNG(t *testing.T, w, h int) []byte {
 		t.Fatalf("encode png: %v", err)
 	}
 	return buf.Bytes()
+}
+
+func TestProxyFileDisabledByDefault(t *testing.T) {
+	setupFileHostTest(t)
+	enabled, err := NewFileHostService().ProxyFileEnabled()
+	if err != nil || enabled {
+		t.Fatalf("ProxyFileEnabled = (%v, %v), want (false, nil)", enabled, err)
+	}
 }
 
 func TestFileHostUploadOpenDelete(t *testing.T) {
@@ -153,6 +177,7 @@ func TestFileHostRejectsBadInput(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("set max size: %v", err)
 	}
+	refreshFileSettings(t)
 	if _, err := svc.Upload(1, bytes.NewReader(bytes.Repeat([]byte("a"), 2<<20))); !errors.Is(err, ErrFileTooLarge) {
 		t.Fatalf("large upload = %v, want ErrFileTooLarge", err)
 	}
@@ -165,6 +190,7 @@ func TestFileHostDisabled(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("disable: %v", err)
 	}
+	refreshFileSettings(t)
 	if _, err := NewFileHostService().Upload(1, bytes.NewReader(tinyPNG(t, 1, 1))); !errors.Is(err, ErrFileHostDisabled) {
 		t.Fatalf("upload when disabled = %v, want ErrFileHostDisabled", err)
 	}

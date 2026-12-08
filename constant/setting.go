@@ -44,7 +44,7 @@ var BuiltinSettings = []SettingInfo{
 	{
 		Key:         SettingKeyCacheSyncKeys,
 		Name:        "本地缓存按需同步项",
-		Default:     `["request_log_enabled"]`,
+		Default:     `["request_log_enabled","file_host_enabled","file_host_ttl_hours","file_host_max_size_mb","file_host_user_quota_mb","file_host_public_base_url","file_host_allowed_mimes","proxy_file_enabled"]`,
 		ValueType:   SettingValueTypeJSON,
 		Description: "需要按需定时同步到本地缓存的系统配置 Key 列表",
 	},
@@ -93,7 +93,7 @@ var BuiltinSettings = []SettingInfo{
 	{
 		Key:         SettingKeyProxyFileEnabled,
 		Name:        "代理文件接口",
-		Default:     "true",
+		Default:     "false",
 		ValueType:   SettingValueTypeBool,
 		Description: "是否启用 /proxy 文件接口（上传、查询、下载、删除）；关闭后全部返回 404",
 	},

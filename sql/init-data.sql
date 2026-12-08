@@ -73,14 +73,14 @@ INSERT OR IGNORE INTO role_menus (role_id, menu_id) VALUES
 -- 系统配置默认值
 INSERT OR IGNORE INTO system_settings (skey, svalue, value_type, description) VALUES
   ('request_log_enabled', 'false', 'bool', '是否记录代理请求日志（request_logs 表）'),
-  ('cache_sync_keys', '["request_log_enabled"]', 'json', '需要按需定时同步到本地缓存的系统配置 Key 列表'),
+  ('cache_sync_keys', '["request_log_enabled","file_host_enabled","file_host_ttl_hours","file_host_max_size_mb","file_host_user_quota_mb","file_host_public_base_url","file_host_allowed_mimes","proxy_file_enabled"]', 'json', '需要按需定时同步到本地缓存的系统配置 Key 列表'),
   ('file_host_enabled', 'true', 'bool', '是否允许登录用户上传图片到临时图床'),
   ('file_host_ttl_hours', '24', 'int', '图床图片有效期（小时），过期后公开链接立即 404'),
   ('file_host_max_size_mb', '10', 'int', '图床单图大小上限（MB）'),
   ('file_host_user_quota_mb', '1024', 'int', '图床每用户未过期图片的总容量上限（MB），0 为不限制'),
   ('file_host_public_base_url', '', 'string', '图床外链前缀；留空返回相对路径 /i/<token>'),
   ('file_host_allowed_mimes', '["image/png","image/jpeg","image/gif"]', 'json', '图床允许上传的 MIME 列表'),
-  ('proxy_file_enabled', 'true', 'bool', '是否启用 /proxy 文件接口（上传、查询、下载、删除）；关闭后全部返回 404');
+  ('proxy_file_enabled', 'false', 'bool', '是否启用 /proxy 文件接口（上传、查询、下载、删除）；关闭后全部返回 404');
 
 -- 建管理员账号并分配角色（password 用 bcrypt 生成，替换 <bcrypt-hash>）
 -- INSERT INTO users (name, account, password, unlimited, enabled) VALUES ('管理员', 'admin', '<bcrypt-hash>', 1, 1);

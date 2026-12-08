@@ -16,7 +16,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -318,16 +317,9 @@ func (s *FileHostService) PublicBase() (string, error) {
 	return strings.TrimRight(cfg.publicBase, "/"), nil
 }
 
-// ProxyFileEnabled 返回 /proxy 文件接口总开关；未配置时默认开启。
+// ProxyFileEnabled 从本地缓存返回 /proxy 文件接口总开关；未配置时默认关闭。
 func (s *FileHostService) ProxyFileEnabled() (bool, error) {
-	item, err := store.C().Setting().Get(constant.SettingKeyProxyFileEnabled)
-	if err != nil {
-		return false, err
-	}
-	if item == nil {
-		return true, nil
-	}
-	return strings.EqualFold(strings.TrimSpace(item.Value), "true"), nil
+	return NewLocalCacheSettingService().GetBool(constant.SettingKeyProxyFileEnabled, false), nil
 }
 
 // RequirePublicURL 返回绝对外链；未配置 file_host_public_base_url 时返回 ErrFileHostBaseURLMissing。
@@ -429,58 +421,23 @@ func (s *FileHostService) removeObject(sha, ext string) error {
 }
 
 func (s *FileHostService) loadConfig() (*fileHostConfig, error) {
-	keys := []string{
-		constant.SettingKeyFileHostEnabled,
-		constant.SettingKeyFileHostTTLHours,
-		constant.SettingKeyFileHostMaxSizeMB,
-		constant.SettingKeyFileHostUserQuotaMB,
-		constant.SettingKeyFileHostPublicBaseURL,
-		constant.SettingKeyFileHostAllowedMimes,
-	}
-	items, err := store.C().Setting().GetByKeys(keys)
-	if err != nil {
-		return nil, err
-	}
-	raw := make(map[string]string, len(items))
-	for _, it := range items {
-		raw[it.Key] = it.Value
-	}
-
+	cache := NewLocalCacheSettingService()
 	cfg := &fileHostConfig{
-		enabled:     true,
-		ttlHours:    24,
-		maxSize:     10 << 20,
-		quota:       1024 << 20,
+		enabled:     cache.GetBool(constant.SettingKeyFileHostEnabled, true),
+		ttlHours:    clampInt(cache.GetInt(constant.SettingKeyFileHostTTLHours, 24), 1, 24*365),
 		allowedMime: defaultAllowedMimes,
 	}
-	if v, ok := raw[constant.SettingKeyFileHostEnabled]; ok {
-		cfg.enabled = strings.EqualFold(strings.TrimSpace(v), "true")
+	cfg.maxSize = int64(clampInt(cache.GetInt(constant.SettingKeyFileHostMaxSizeMB, 10), 1, 100)) << 20
+	quotaMB := cache.GetInt(constant.SettingKeyFileHostUserQuotaMB, 1024)
+	if quotaMB <= 0 {
+		cfg.quota = 0
+	} else {
+		cfg.quota = int64(quotaMB) << 20
 	}
-	if v, ok := raw[constant.SettingKeyFileHostTTLHours]; ok {
-		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
-			cfg.ttlHours = clampInt(n, 1, 24*365)
-		}
-	}
-	if v, ok := raw[constant.SettingKeyFileHostMaxSizeMB]; ok {
-		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
-			cfg.maxSize = int64(clampInt(n, 1, 100)) << 20
-		}
-	}
-	if v, ok := raw[constant.SettingKeyFileHostUserQuotaMB]; ok {
-		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
-			if n <= 0 {
-				cfg.quota = 0
-			} else {
-				cfg.quota = int64(n) << 20
-			}
-		}
-	}
-	if v, ok := raw[constant.SettingKeyFileHostPublicBaseURL]; ok {
-		cfg.publicBase = strings.TrimSpace(v)
-	}
-	if v, ok := raw[constant.SettingKeyFileHostAllowedMimes]; ok && strings.TrimSpace(v) != "" {
+	cfg.publicBase = strings.TrimSpace(cache.GetString(constant.SettingKeyFileHostPublicBaseURL, ""))
+	if raw := strings.TrimSpace(cache.GetString(constant.SettingKeyFileHostAllowedMimes, "")); raw != "" {
 		var list []string
-		if err := json.Unmarshal([]byte(v), &list); err == nil && len(list) > 0 {
+		if err := json.Unmarshal([]byte(raw), &list); err == nil && len(list) > 0 {
 			allowed := make(map[string]bool, len(list))
 			for _, m := range list {
 				if m = strings.TrimSpace(m); m != "" {

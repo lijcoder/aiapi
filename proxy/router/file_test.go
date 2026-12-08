@@ -67,6 +67,26 @@ func setupRouterTest(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed base url: %v", err)
 	}
+	if err := store.C().Setting().Create(&model.SystemSetting{
+		Key: constant.SettingKeyProxyFileEnabled, Value: "true", ValueType: "bool",
+	}); err != nil {
+		t.Fatalf("seed proxy file switch: %v", err)
+	}
+	if err := store.C().Setting().Create(&model.SystemSetting{
+		Key:       constant.SettingKeyCacheSyncKeys,
+		Value:     `["file_host_enabled","file_host_ttl_hours","file_host_max_size_mb","file_host_user_quota_mb","file_host_public_base_url","file_host_allowed_mimes","proxy_file_enabled"]`,
+		ValueType: "json",
+	}); err != nil {
+		t.Fatalf("seed cache_sync_keys: %v", err)
+	}
+	refreshSettings(t)
+}
+
+func refreshSettings(t *testing.T) {
+	t.Helper()
+	if err := service.NewLocalCacheSettingService().Refresh(); err != nil {
+		t.Fatalf("refresh settings cache: %v", err)
+	}
 }
 
 func newRouterEcho() *echo.Echo {
@@ -215,6 +235,7 @@ func TestFileRouteRequiresBaseURL(t *testing.T) {
 	if err := store.C().Setting().UpdateValue(constant.SettingKeyFileHostPublicBaseURL, ""); err != nil {
 		t.Fatalf("clear base url: %v", err)
 	}
+	refreshSettings(t)
 	rec := doUpload(t, newRouterEcho(), routeTestKey)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 (body=%s)", rec.Code, rec.Body.String())
@@ -245,11 +266,10 @@ func TestFileProxySwitch(t *testing.T) {
 	path := "/proxy/test/anthropic/v1/files/" + id
 
 	// 关闭文件接口总开关
-	if err := store.C().Setting().Create(&model.SystemSetting{
-		Key: constant.SettingKeyProxyFileEnabled, Value: "false", ValueType: "bool",
-	}); err != nil {
+	if err := store.C().Setting().UpdateValue(constant.SettingKeyProxyFileEnabled, "false"); err != nil {
 		t.Fatalf("disable proxy file api: %v", err)
 	}
+	refreshSettings(t)
 
 	// 上传、查询元数据、下载内容、删除全部 404
 	if rec := doUpload(t, e, routeTestKey); rec.Code != http.StatusNotFound {
@@ -282,6 +302,7 @@ func TestFileProxySwitch(t *testing.T) {
 	if err := store.C().Setting().UpdateValue(constant.SettingKeyProxyFileEnabled, "true"); err != nil {
 		t.Fatalf("enable proxy file api: %v", err)
 	}
+	refreshSettings(t)
 	if rec := doRequest(e, http.MethodGet, path, routeTestKey); rec.Code != http.StatusOK {
 		t.Fatalf("retrieve after re-enable = %d, want 200", rec.Code)
 	}
