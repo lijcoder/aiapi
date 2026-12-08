@@ -78,15 +78,12 @@ func DispatchFile(ctx *types.FileContext) {
 }
 
 func uploadFile(ctx *types.FileContext, svc *service.FileHostService) {
-	if ctx.File == nil {
-		setFileError(ctx, types.CodeBadRequest, "file is required")
-		return
-	}
-	if err := ctx.P.ValidateUpload(&parser.FileUpload{
-		Filename: ctx.File.Filename,
-		Form:     ctx.Form,
-		Query:    ctx.Query,
-	}); err != nil {
+	fileHeader, err := ctx.P.ParseUpload(&parser.FileUpload{
+		Form:  ctx.Form,
+		Files: ctx.Files,
+		Query: ctx.Query,
+	})
+	if err != nil {
 		setFileError(ctx, types.CodeBadRequest, err.Error())
 		return
 	}
@@ -101,14 +98,14 @@ func uploadFile(ctx *types.FileContext, svc *service.FileHostService) {
 		return
 	}
 
-	f, err := ctx.File.Open()
+	f, err := fileHeader.Open()
 	if err != nil {
 		setFileError(ctx, types.CodeBadRequest, "read upload failed")
 		return
 	}
 	defer f.Close()
 
-	item, err := svc.UploadNamed(ctx.UserID, ctx.File.Filename, f)
+	item, err := svc.UploadNamed(ctx.UserID, fileHeader.Filename, f)
 	if err != nil {
 		mapFileUploadError(ctx, err)
 		return

@@ -2,6 +2,8 @@ package parser
 
 import (
 	"encoding/json"
+	"errors"
+	"mime/multipart"
 	"net/http"
 	"strings"
 	"time"
@@ -61,8 +63,17 @@ func (p *AnthropicFileParser) ParseFileRequest(method, path string) (FileOp, str
 	return 0, "", false
 }
 
-// ValidateUpload Anthropic 上传没有额外字段。
-func (p *AnthropicFileParser) ValidateUpload(*FileUpload) error { return nil }
+// ParseUpload Anthropic 使用 multipart 的 file 字段，且只取第一个文件。
+func (p *AnthropicFileParser) ParseUpload(req *FileUpload) (*multipart.FileHeader, error) {
+	if req == nil {
+		return nil, errors.New("file is required")
+	}
+	files := req.Files["file"]
+	if len(files) == 0 || files[0] == nil {
+		return nil, errors.New("file is required")
+	}
+	return files[0], nil
+}
 
 type anthropicFileObject struct {
 	ID           string `json:"id"`

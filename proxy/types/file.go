@@ -14,9 +14,9 @@ type ProxyFileRequest struct {
 	Format    string
 	Provider  string
 	Method    string
-	Path      string // 去掉 /proxy/:provider/:format 后的部分，如 v1/files/xxx
-	File      *multipart.FileHeader
-	Form      map[string][]string // multipart 非文件字段
+	Path      string                             // 去掉 /proxy/:provider/:format 后的部分，如 v1/files/xxx
+	Files     map[string][]*multipart.FileHeader // multipart 文件字段原样保留，由协议选择
+	Form      map[string][]string                // multipart 非文件字段
 	Query     map[string][]string
 	Headers   map[string][]string
 	Writer    ProxyResponseWrite
@@ -35,7 +35,7 @@ type FileContext struct {
 	Ctx                                context.Context
 	Method, Path, Format, ProviderType string
 	ApiKey                             string
-	File                               *multipart.FileHeader
+	Files                              map[string][]*multipart.FileHeader
 	Form                               map[string][]string
 	Query                              map[string][]string
 	Headers                            map[string][]string
@@ -68,7 +68,7 @@ func NewFileContext(req ProxyFileRequest) *FileContext {
 		Format:       req.Format,
 		ProviderType: req.Provider,
 		ApiKey:       "",
-		File:         req.File,
+		Files:        req.Files,
 		Form:         req.Form,
 		Query:        req.Query,
 		Headers:      req.Headers,

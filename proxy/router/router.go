@@ -156,9 +156,7 @@ func buildFileRequest(c echo.Context) (types.ProxyFileRequest, error) {
 			return req, err
 		}
 		req.Form = c.Request().MultipartForm.Value
-		if files := c.Request().MultipartForm.File["file"]; len(files) > 0 {
-			req.File = files[0]
-		}
+		req.Files = c.Request().MultipartForm.File
 	}
 	return req, nil
 }

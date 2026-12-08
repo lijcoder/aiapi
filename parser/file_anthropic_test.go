@@ -2,6 +2,7 @@ package parser
 
 import (
 	"encoding/json"
+	"mime/multipart"
 	"testing"
 	"time"
 )
@@ -51,6 +52,25 @@ func TestAnthropicFileParseAPIKey(t *testing.T) {
 	}
 	if got := AnthropicFile.ParseAPIKey(nil); got != "" {
 		t.Fatalf("empty = %q", got)
+	}
+}
+
+func TestAnthropicFileParseUpload(t *testing.T) {
+	fh := &multipart.FileHeader{Filename: "cat.png"}
+	got, err := AnthropicFile.ParseUpload(&FileUpload{
+		Files: map[string][]*multipart.FileHeader{"file": {fh}},
+	})
+	if err != nil || got != fh {
+		t.Fatalf("ParseUpload = (%v, %v), want file header", got, err)
+	}
+	// Anthropic 只认 file 字段，不认 files
+	if _, err := AnthropicFile.ParseUpload(&FileUpload{
+		Files: map[string][]*multipart.FileHeader{"files": {fh}},
+	}); err == nil {
+		t.Fatal("ParseUpload should reject files field")
+	}
+	if _, err := AnthropicFile.ParseUpload(&FileUpload{}); err == nil {
+		t.Fatal("ParseUpload should reject empty form")
 	}
 }
 

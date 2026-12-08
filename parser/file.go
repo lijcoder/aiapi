@@ -1,6 +1,9 @@
 package parser
 
-import "time"
+import (
+	"mime/multipart"
+	"time"
+)
 
 // FileOp 文件端点操作类型，由各协议的文件解析器根据 method + path 识别。
 type FileOp int
@@ -23,14 +26,13 @@ type FileItem struct {
 	CreatedAt time.Time
 }
 
-// FileUpload 上传时协议特有的附加信息。
-//   - Filename：multipart 的文件名
-//   - Form：multipart 的非文件字段（如 OpenAI 的 purpose）
-//   - Query：查询参数
+// FileUpload 是 multipart 表单的原样数据，由协议实现自己决定取哪些字段：
+// Anthropic 取 Files["file"]，OpenAI 可能取 Files["file"] 或 Files["files"]，
+// 附加字段（如 purpose）从 Form 读取。
 type FileUpload struct {
-	Filename string
-	Form     map[string][]string
-	Query    map[string][]string
+	Form  map[string][]string
+	Files map[string][]*multipart.FileHeader
+	Query map[string][]string
 }
 
 // FileParser 文件接口的协议解析器，与模型协议的 Parser 并列。
@@ -43,8 +45,9 @@ type FileParser interface {
 	// path 是去掉 /proxy/:provider/:format 前缀后的部分，如 v1/files/<id>。
 	ParseFileRequest(method, path string) (op FileOp, fileID string, ok bool)
 
-	// ValidateUpload 校验协议特有的上传字段，返回可直接展示给客户端的错误。
-	ValidateUpload(req *FileUpload) error
+	// ParseUpload 从表单中选出本协议的上传文件并校验协议字段；
+	// 字段名由协议决定，路由层不假设是 "file" 还是 "files"。
+	ParseUpload(req *FileUpload) (*multipart.FileHeader, error)
 
 	// FormatFile 序列化上传/查询响应。
 	FormatFile(item FileItem) ([]byte, error)
