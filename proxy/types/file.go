@@ -22,6 +22,9 @@ type ProxyFileRequest struct {
 	Writer    ProxyResponseWrite
 	StartTime time.Time
 	Ctx       context.Context
+	// ParseErr 是框架适配层解析请求时的错误（如 multipart 非法），
+	// 由 FilePipeline 的 ParseFileRequest 转成协议错误，不在路由层写响应。
+	ParseErr error
 }
 
 // FileContext 文件接口管道上下文，承载鉴权、解析结果与响应状态。
@@ -38,6 +41,7 @@ type FileContext struct {
 	Headers                            map[string][]string
 	Op                                 parser.FileOp
 	FileID                             string
+	ParseErr                           error
 	StartTime                          time.Time
 	UserID                             int64
 	ApiKeyID                           int64
@@ -50,14 +54,13 @@ type FileContext struct {
 	ResponseCommitted  bool
 }
 
-// NewFileContext 创建文件接口管道上下文。
-func NewFileContext(req ProxyFileRequest, p parser.FileParser) *FileContext {
+// NewFileContext 创建文件接口管道上下文。协议解析器由 ParseFileRequest 按 format 选择。
+func NewFileContext(req ProxyFileRequest) *FileContext {
 	c := req.Ctx
 	if c == nil {
 		c = context.Background()
 	}
 	return &FileContext{
-		P:            p,
 		Writer:       req.Writer,
 		Ctx:          c,
 		Method:       req.Method,
@@ -69,6 +72,7 @@ func NewFileContext(req ProxyFileRequest, p parser.FileParser) *FileContext {
 		Form:         req.Form,
 		Query:        req.Query,
 		Headers:      req.Headers,
+		ParseErr:     req.ParseErr,
 		StartTime:    req.StartTime,
 	}
 }

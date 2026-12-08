@@ -100,23 +100,37 @@ func videoStatusProcess(c echo.Context) error {
 	return proxy.HandleVideoStatus(req)
 }
 
-// fileProcess 本地文件接口入口：format 决定协议实现，不转发上游。
-func fileProcess(c echo.Context) error {
-	fp := parser.GetFileParser(c.Param("format"))
-	if fp == nil {
-		return c.JSON(http.StatusNotFound, map[string]any{
-			"type":  "error",
-			"error": map[string]any{"type": "not_found_error", "message": "unsupported file api format"},
-		})
+// buildProxyRequest 从 echo 上下文提取代理请求参数
+func buildProxyRequest(c echo.Context) (types.ProxyRequest, error) {
+	bodyBytes, err := io.ReadAll(c.Request().Body)
+	if err != nil {
+		return types.ProxyRequest{}, err
 	}
+	return types.ProxyRequest{
+		Format:    c.Param("format"),
+		Provider:  c.Param("provider"),
+		Method:    c.Request().Method,
+		Path:      c.Param("*"),
+		Body:      bodyBytes,
+		Query:     c.QueryParams(),
+		Writer:    NewEchoResponseWrite(c),
+		Headers:   c.Request().Header,
+		StartTime: time.Now(),
+		// 框架适配：从 echo 提取标准库 context 注入 proxy 层。
+		// 客户端断开时 echo/http.Server 会取消它，proxy 据此取消上游请求。
+		// 对接其他框架时，在对应适配层提供同样的 context 即可。
+		Ctx: c.Request().Context(),
+	}, nil
+}
+
+// fileProcess 本地文件接口入口：只做框架适配（method/path/query/headers/multipart），
+// 协议选择、端点解析与文件校验都在 FilePipeline 的 handler 里完成。
+func fileProcess(c echo.Context) error {
 	req, err := buildFileRequest(c)
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]any{
-			"type":  "error",
-			"error": map[string]any{"type": "invalid_request_error", "message": "invalid multipart form"},
-		})
+		req.ParseErr = err
 	}
-	return proxy.HandleFile(req, fp)
+	return proxy.HandleFile(req)
 }
 
 // buildFileRequest 把 echo 请求翻译为文件接口请求：
@@ -139,7 +153,7 @@ func buildFileRequest(c echo.Context) (types.ProxyFileRequest, error) {
 	}
 	if c.Request().Method == http.MethodPost {
 		if err := c.Request().ParseMultipartForm(32 << 20); err != nil {
-			return types.ProxyFileRequest{}, err
+			return req, err
 		}
 		req.Form = c.Request().MultipartForm.Value
 		if files := c.Request().MultipartForm.File["file"]; len(files) > 0 {
@@ -147,27 +161,4 @@ func buildFileRequest(c echo.Context) (types.ProxyFileRequest, error) {
 		}
 	}
 	return req, nil
-}
-
-// buildProxyRequest 从 echo 上下文提取代理请求参数
-func buildProxyRequest(c echo.Context) (types.ProxyRequest, error) {
-	bodyBytes, err := io.ReadAll(c.Request().Body)
-	if err != nil {
-		return types.ProxyRequest{}, err
-	}
-	return types.ProxyRequest{
-		Format:    c.Param("format"),
-		Provider:  c.Param("provider"),
-		Method:    c.Request().Method,
-		Path:      c.Param("*"),
-		Body:      bodyBytes,
-		Query:     c.QueryParams(),
-		Writer:    NewEchoResponseWrite(c),
-		Headers:   c.Request().Header,
-		StartTime: time.Now(),
-		// 框架适配：从 echo 提取标准库 context 注入 proxy 层。
-		// 客户端断开时 echo/http.Server 会取消它，proxy 据此取消上游请求。
-		// 对接其他框架时，在对应适配层提供同样的 context 即可。
-		Ctx: c.Request().Context(),
-	}, nil
 }

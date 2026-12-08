@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -16,6 +17,15 @@ import (
 
 // ParseFileRequest 提取 API Key 并按当前协议解析文件端点与操作。
 func ParseFileRequest(ctx *types.FileContext) {
+	if ctx.ParseErr != nil {
+		setFileError(ctx, types.CodeBadRequest, "invalid multipart form")
+		return
+	}
+	ctx.P = parser.GetFileParser(ctx.Format)
+	if ctx.P == nil {
+		setFileError(ctx, types.CodeNotFound, "unsupported file api format")
+		return
+	}
 	ctx.ApiKey = ctx.P.ParseAPIKey(ctx.Headers)
 	op, fileID, ok := ctx.P.ParseFileRequest(ctx.Method, ctx.Path)
 	if !ok {
@@ -193,12 +203,39 @@ func WriteFileError(ctx *types.FileContext) {
 		return
 	}
 	status := ctx.Code.HTTPStatus()
-	body := ctx.P.FormatError(status, ctx.ErrorMessage)
+	body := genericFileError(status, ctx.ErrorMessage)
+	if ctx.P != nil {
+		body = ctx.P.FormatError(status, ctx.ErrorMessage)
+	}
 	ctx.Writer.Header().Set("Content-Type", "application/json")
 	ctx.Writer.WriteStatusCode(status)
 	_, _ = ctx.Writer.Write(body)
 	ctx.ResponseStatusCode = status
 	ctx.ResponseCommitted = true
+}
+
+// genericFileError 在协议解析器尚未确定（如 format 不支持）时兜底输出错误。
+func genericFileError(status int, message string) []byte {
+	if message == "" {
+		message = types.InternalServerError
+	}
+	typ := "api_error"
+	switch status {
+	case http.StatusBadRequest:
+		typ = "invalid_request_error"
+	case http.StatusUnauthorized:
+		typ = "authentication_error"
+	case http.StatusNotFound:
+		typ = "not_found_error"
+	}
+	body, err := json.Marshal(map[string]any{
+		"type":  "error",
+		"error": map[string]any{"type": typ, "message": message},
+	})
+	if err != nil {
+		return []byte(`{"type":"error","error":{"type":"api_error","message":"internal server error"}}`)
+	}
+	return body
 }
 
 func mapFileUploadError(ctx *types.FileContext, err error) {
