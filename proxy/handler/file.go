@@ -277,6 +277,15 @@ func setFileError(ctx *types.FileContext, code types.BizCode, msg string) {
 	ctx.Err = errors.New(msg)
 	ctx.Code = code
 	ctx.ErrorMessage = msg
+	if code == types.CodeBadRequest {
+		slog.Warn("[FileAPI] bad request",
+			"format", ctx.Format,
+			"provider", ctx.ProviderType,
+			"method", ctx.Method,
+			"path", ctx.Path,
+			"message", msg,
+		)
+	}
 }
 
 func writeFileJSON(ctx *types.FileContext, status int, body []byte) {

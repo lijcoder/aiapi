@@ -66,10 +66,12 @@ func UploadFileSelf(c echo.Context) error {
 
 	fh, err := c.FormFile("file")
 	if err != nil {
+		slog.Warn("[FileHost] upload rejected", "user_id", user.ID, "reason", "missing file", "err", err)
 		return base.Fail(c, base.CodeBadRequest, "请选择要上传的图片文件")
 	}
 	f, err := fh.Open()
 	if err != nil {
+		slog.Warn("[FileHost] upload rejected", "user_id", user.ID, "filename", fh.Filename, "err", err)
 		return base.Fail(c, base.CodeBadRequest, "读取上传文件失败")
 	}
 	defer f.Close()
@@ -77,6 +79,9 @@ func UploadFileSelf(c echo.Context) error {
 	svc := service.NewFileHostService()
 	item, err := svc.Upload(user.ID, f)
 	if err != nil {
+		if isFileUploadClientError(err) {
+			slog.Warn("[FileHost] upload rejected", "user_id", user.ID, "filename", fh.Filename, "err", err)
+		}
 		switch {
 		case errors.Is(err, service.ErrFileHostDisabled):
 			return base.Fail(c, base.CodeBadRequest, "图床未启用")
@@ -222,9 +227,17 @@ func fileHostBizError(err error, action string, id int64) *base.BizError {
 	case errors.Is(err, service.ErrFileNotFound):
 		return base.ErrNotFound("文件不存在")
 	case errors.Is(err, service.ErrFileQuotaExceeded):
+		slog.Warn("[FileHost] "+action+" rejected", "id", id, "err", err)
 		return base.ErrBadReq("存储空间不足")
 	default:
 		slog.Error("[FileHost] "+action+" failed", "id", id, "err", err)
 		return base.ErrInternal
 	}
+}
+
+func isFileUploadClientError(err error) bool {
+	return errors.Is(err, service.ErrFileHostDisabled) ||
+		errors.Is(err, service.ErrFileTooLarge) ||
+		errors.Is(err, service.ErrFileUnsupported) ||
+		errors.Is(err, service.ErrFileQuotaExceeded)
 }
