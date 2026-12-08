@@ -9,7 +9,7 @@
 
 `aiapi` 是轻量级大模型 API 反向代理：多协议接入 → 按配置路由到上游 Provider → 透传响应（含 SSE）→ 记录用量与请求日志 → 提供管理接口。
 
-已实现协议：`openai`、`anthropic`、`openai-responses`。**`gemini` 未实现**（`parser.GetParser` 返回 `nil`，补它还需处理"模型名在 URL path"，不只是加解析器）。
+已实现协议：`openai`、`anthropic`、`openai-responses`、`video-generation`、`image-generation`。**`gemini` 未实现**（`parser.GetParser` 返回 `nil`，补它还需处理"模型名在 URL path"，不只是加解析器）。
 
 ## 1. 速查
 

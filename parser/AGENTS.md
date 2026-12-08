@@ -12,6 +12,7 @@
 | `anthropic` | ✅ | `x-api-key` → 回退 `Authorization` | 如 `v1/messages` |
 | `openai-responses` | ✅ | `Authorization: Bearer` | 如 `v1/responses` |
 | `video-generation` | ✅ | `Authorization: Bearer` | 经 `/video/{generation,status}/*` 透传，无 token 用量 |
+| `image-generation` | ✅ | `Authorization: Bearer` | 经 `/image/*` 透传，H3 有 token 用量 |
 | `gemini` | ❌ **未实现**（`GetParser` 返回 `nil`） | — | — |
 
 `gemini` 未实现的后果：`ctx.P == nil` → `ParseRequest` 不填任何字段 → 请求最终以 401 `missing api key` 失败。补齐它不只是加一个解析器：Gemini 的模型名在 **URL path** 而非请求体，`ReplaceModel` 需要 path 版本，handler 侧要支持改写 path。

@@ -7,7 +7,7 @@
 
 **provider** — 上游服务商配置，`providers.type` 是它在 URL 里的标识（`/proxy/<provider>/...`）。配置字段 `domain` + `headers` 见 [README「Provider 配置」](../README.md#provider-配置)。
 
-**format** — 客户端使用的协议格式，决定用哪个解析器：`openai` / `anthropic` / `openai-responses`。**`gemini` 已定义但未实现**（`GetParser` 返回 `nil`）。见 [`../parser/AGENTS.md`](../parser/AGENTS.md)。
+**format** — 客户端使用的协议格式，决定用哪个解析器：`openai` / `anthropic` / `openai-responses` / `video-generation` / `image-generation`。**`gemini` 已定义但未实现**（`GetParser` 返回 `nil`）。见 [`../parser/AGENTS.md`](../parser/AGENTS.md)。
 
 **链路**（pipeline） — 一个入口从解析到落库的 handler 序列，组装在 `proxy/direct.go`。转发链路与元数据端点（`v1/models`）是两条独立链路。
 

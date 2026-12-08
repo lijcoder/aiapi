@@ -63,6 +63,16 @@ func setupEchoTest(t *testing.T) *echo.Echo {
 		output_tokens INTEGER DEFAULT 0, total_tokens INTEGER DEFAULT 0, error TEXT DEFAULT '',
 		first_token_ms INTEGER DEFAULT 0, latency_ms INTEGER DEFAULT 0, created_at DATETIME DEFAULT (datetime('now', 'localtime'))
 	)`)
+	db.MustExec(`CREATE TABLE usage_records (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL,
+		api_key_id INTEGER NOT NULL DEFAULT 0, provider TEXT NOT NULL, model TEXT NOT NULL,
+		input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0,
+		total_tokens INTEGER NOT NULL DEFAULT 0, request_id TEXT DEFAULT '', stream INTEGER DEFAULT 0,
+		cached_tokens INTEGER DEFAULT 0, reasoning_tokens INTEGER DEFAULT 0, cost REAL DEFAULT 0,
+		unlimited INTEGER DEFAULT 0, pricing_snapshot TEXT NOT NULL DEFAULT '',
+		first_token_ms INTEGER DEFAULT 0, latency_ms INTEGER DEFAULT 0,
+		created_at DATETIME DEFAULT (datetime('now', 'localtime'))
+	)`)
 	db.MustExec(`CREATE TABLE providers (
 		id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL,
 		config TEXT NOT NULL DEFAULT '{}', enabled INTEGER DEFAULT 1,
@@ -267,5 +277,99 @@ func TestRouteVideoGenerationAndStatus(t *testing.T) {
 	}
 	if cnt != 4 {
 		t.Fatalf("expect 4 video request logs, got %d", cnt)
+	}
+}
+
+func TestRouteImageGenerationAndEdit(t *testing.T) {
+	var gotMethod, gotPath, gotAuth, gotBody string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.Method
+		gotPath = r.URL.Path
+		gotAuth = r.Header.Get("Authorization")
+		b, _ := io.ReadAll(r.Body)
+		gotBody = string(b)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"created":1,"data":[{"url":"https://example.com/a.jpg","size":"2720x1536"}],"output_format":"jpeg","usage":{"generated_images":1,"total_tokens":7254,"input_tokens":3174,"output_tokens":4080},"request_id":"req-img-1"}`))
+	}))
+	defer upstream.Close()
+
+	e := setupEchoTest(t)
+	cfgJSON, _ := json.Marshal(map[string]any{
+		"domain": upstream.URL,
+		"headers": map[string][]string{
+			"Authorization": {"Bearer upstream-key"},
+			"Content-Type":  {"application/json"},
+		},
+	})
+	if _, err := store.C().Query(`INSERT INTO providers (type, config, enabled) VALUES ('minimax', :cfg, 1)`, map[string]any{"cfg": string(cfgJSON)}).Exec(); err != nil {
+		t.Fatalf("insert provider: %v", err)
+	}
+	pricingCfg := `{"version":2,"timezone":"Asia/Shanghai","default_price":{"input_cache_hit":0,"input_cache_miss":0,"output":0},"rules":[]}`
+	if _, err := store.C().Query(`INSERT INTO models (provider, model, provider_model, pricing_config, supports_image) VALUES ('minimax', 'MiniMax-H3-Image', 'MiniMax-H3-Image-upstream', :pricing, 1)`, map[string]any{"pricing": pricingCfg}).Exec(); err != nil {
+		t.Fatalf("insert model: %v", err)
+	}
+
+	// 1. 文生图：/image/* 后的路径原样透传，模型改写生效，usage 写入 usage_records
+	req := httptest.NewRequest(http.MethodPost, "/proxy/minimax/image/v1/images/generations", bytes.NewBufferString(`{"model":"MiniMax-H3-Image","prompt":"cat"}`))
+	req.Header.Set("Authorization", "Bearer sk-test")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("image generation status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if gotMethod != http.MethodPost || gotPath != "/v1/images/generations" || gotAuth != "Bearer upstream-key" {
+		t.Fatalf("upstream got method=%s path=%s auth=%s", gotMethod, gotPath, gotAuth)
+	}
+	if !strings.Contains(gotBody, `"model":"MiniMax-H3-Image-upstream"`) {
+		t.Fatalf("expected rewritten model in upstream body, got %s", gotBody)
+	}
+	if !strings.Contains(rec.Body.String(), `"request_id":"req-img-1"`) {
+		t.Fatalf("upstream response should be passed through, got %s", rec.Body.String())
+	}
+
+	var usage struct {
+		InputTokens  int    `db:"input_tokens"`
+		OutputTokens int    `db:"output_tokens"`
+		TotalTokens  int    `db:"total_tokens"`
+		RequestID    string `db:"request_id"`
+		Model        string `db:"model"`
+	}
+	if err := store.C().Query(`SELECT input_tokens, output_tokens, total_tokens, request_id, model FROM usage_records`, nil).Get(&usage); err != nil {
+		t.Fatalf("select usage_records: %v", err)
+	}
+	if usage.InputTokens != 3174 || usage.OutputTokens != 4080 || usage.TotalTokens != 7254 ||
+		usage.RequestID != "req-img-1" || usage.Model != "MiniMax-H3-Image" {
+		t.Fatalf("unexpected usage record: %+v", usage)
+	}
+
+	// 2. 图片编辑：同一入口，路径由用户拼
+	req = httptest.NewRequest(http.MethodPost, "/proxy/minimax/image/v1/images/edits", bytes.NewBufferString(`{"model":"MiniMax-H3-Image","prompt":"replace","images":[{"image_url":"https://example.com/a.jpg"}]}`))
+	req.Header.Set("Authorization", "Bearer sk-test")
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("image edit status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if gotPath != "/v1/images/edits" {
+		t.Fatalf("image edit upstream path = %s, want /v1/images/edits", gotPath)
+	}
+
+	// 3. 缺少 model：被 AuthModel 拦截为 404
+	req = httptest.NewRequest(http.MethodPost, "/proxy/minimax/image/v1/images/generations", bytes.NewBufferString(`{"prompt":"cat"}`))
+	req.Header.Set("Authorization", "Bearer sk-test")
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("missing model expect 404, got %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 4. 三次请求都写 request_logs，format 固定为 image-generation
+	var cnt int
+	if err := store.C().Query(`SELECT COUNT(*) FROM request_logs WHERE format = :fmt`, map[string]any{"fmt": parser.FormatImageGeneration}).Get(&cnt); err != nil {
+		t.Fatalf("count image logs: %v", err)
+	}
+	if cnt != 3 {
+		t.Fatalf("expect 3 image request logs, got %d", cnt)
 	}
 }

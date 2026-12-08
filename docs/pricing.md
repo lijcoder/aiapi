@@ -59,6 +59,7 @@
 |------|------|
 | Anthropic | `cache_creation_input_tokens` 与 `cache_read_input_tokens` 并入完整输入量（缓存读取按命中价、缓存创建按未命中价计费）；`output_tokens_details.thinking_tokens` 计入 `reasoning_tokens`（属输出、不重复计费）；流式用量取 `message_delta` 的累计值 |
 | OpenAI / Responses | 优先取上游 `usage`，缺省回退 输入 + 输出；流式需要带 `usage` 的 chunk |
+| 图片（`image-generation`） | 取 MiniMax H3 响应的 `usage`（流式取 `*.completed` 事件），`total_tokens` 缺省回退输入 + 输出；响应无 usage 时不记录用量、不计费 |
 
 **未配置或配置非法的模型不会被转发**（对外返回 404 类错误，消息 `model pricing is not configured`）。
 

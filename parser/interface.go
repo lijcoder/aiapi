@@ -11,6 +11,8 @@ const (
 	FormatResponses = "openai-responses"
 	// FormatVideoGeneration 视频生成任务协议格式（异步创建/查询，无 token 用量）
 	FormatVideoGeneration = "video-generation"
+	// FormatImageGeneration 图片生成/编辑协议格式（同步接口，H3 返回 token 用量）
+	FormatImageGeneration = "image-generation"
 )
 
 // HeaderAuthorization 标准鉴权头，多数协议用它传 Bearer token。
@@ -80,6 +82,7 @@ var (
 	Anthropic       Parser = &AnthropicParser{}
 	Responses       Parser = &ResponsesParser{}
 	VideoGeneration Parser = &VideoGenerationParser{}
+	ImageGeneration Parser = &ImageGenerationParser{}
 	// Gemini  Parser = &GeminiParser{}     // TODO
 )
 
@@ -96,6 +99,8 @@ func GetParser(format string) Parser {
 		return Responses
 	case FormatVideoGeneration:
 		return VideoGeneration
+	case FormatImageGeneration:
+		return ImageGeneration
 	default:
 		return nil
 	}
