@@ -9,7 +9,7 @@
 #   DB_SCHEMA_VERSION  二进制内置的 constant.SchemaVersion，写进自定义标签，
 #                      供 deploy/deploy.sh 在启动前与库里的 schema_meta 比对
 
-ARG NODE_IMAGE=node:22-bookworm-slim
+ARG NODE_IMAGE=node:24-bookworm-slim
 ARG GO_IMAGE=golang:1.25.4-bookworm
 
 FROM ${NODE_IMAGE} AS web
