@@ -74,6 +74,13 @@
 - **方案**：`Create` 后补一次 `GetByID`，或 INSERT 时显式写 `created_at`。
 - **关联**：`store/user.go`、`manager/handler/user.go`。
 
+### 11. 容器停机没有优雅退出与 `/healthz`
+
+- **现状**：`main.go` 未处理 `SIGTERM`，`docker stop` 直接结束进程，进行中的 SSE 流被切断；也没有 `/healthz`，容器探针只能用 `GET /` 的 SPA index 兜底。
+- **风险 / 影响**：每次升级都会截断正在流式输出的调用方。
+- **方案**：`signal.NotifyContext` + `e.Shutdown(ctx)` + 收尾 `store.Close()`，compose 配 `stop_grace_period`；`/healthz` 只返 200、不探 DB（DB 不可用时启动阶段就 panic）。
+- **关联**：`main.go`、`framework/echo.go`、`deploy/docker-compose.yml`。
+
 ## 登记格式
 
 新增时按上面格式追加，编号递增（不复用旧编号）：

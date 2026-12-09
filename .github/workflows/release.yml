@@ -1,0 +1,71 @@
+name: release
+
+# 打 tag 才构建镜像：发版必须是显式动作，不能「合并到 main 就上线」——
+# 否则没机会在升级前做数据库备份与迁移。
+#   git tag v1.0.0 && git push origin v1.0.0
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  # 仓库 Settings → Secrets and variables → Actions → Variables 里配置这两个（都不是敏感值）：
+  #   ACR_REGISTRY   registry.cn-hangzhou.aliyuncs.com
+  #   ACR_NAMESPACE  your-namespace
+  REGISTRY: ${{ vars.ACR_REGISTRY }}
+  NAMESPACE: ${{ vars.ACR_NAMESPACE }}
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # tag 可能打在任意提交上，构建前再跑一次门禁，避免把红的提交发出去
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: make check
+
+      # 把常量里的库结构版本写进镜像标签，供 deploy/deploy.sh 与 schema_meta 比对
+      - name: 读取数据库结构版本
+        id: schema
+        run: |
+          version=$(grep -oE 'SchemaVersion[[:space:]]*=[[:space:]]*[0-9]+' constant/constant.go | grep -oE '[0-9]+')
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: 校验仓库变量
+        run: |
+          test -n "$REGISTRY" || { echo "未配置仓库变量 ACR_REGISTRY" >&2; exit 1; }
+          test -n "$NAMESPACE" || { echo "未配置仓库变量 ACR_NAMESPACE" >&2; exit 1; }
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
+
+      # 只构建 amd64：ECS 是 amd64，本机是 Apple Silicon，本地 build 再 push 会推出 arm64 镜像。
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.NAMESPACE }}/aiapi:${{ github.ref_name }}
+            ${{ env.REGISTRY }}/${{ env.NAMESPACE }}/aiapi:latest
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            DB_SCHEMA_VERSION=${{ steps.schema.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          # 不加 provenance / SBOM 证明：个人版 ACR 不需要，且会产生 unknown/unknown 的附加清单，
+          # 让 `docker pull` 与镜像列表多出噪音。
+          provenance: false
+          sbom: false

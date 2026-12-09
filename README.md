@@ -269,11 +269,11 @@ curl -X POST http://localhost:8888/manager/providers/create \
 
 ## 部署与运维
 
-数据库为单实例 SQLite，数据目录默认 `~/.aiapi`（`db/`、`logs/`、`keys/`、`files/` 等子目录）；公网部署需在前置反代终结 TLS，并**必须转发 `X-Forwarded-Proto`**，否则 refresh cookie 不带 `Secure`。
+生产部署是 Docker：镜像由 GitHub Actions 在打 tag 时构建并推到阿里云 ACR，ECS 上只 `docker pull`；数据用 bind mount 固定在宿主目录（`db/`、`logs/`、`keys/`、`files/`），容器无状态，升级只换镜像。
 
-升级不会自动迁移：备份后按 [`sql/migrations/README.md`](sql/migrations/README.md) 执行迁移；启动时比对 `schema_meta` 版本，**不一致会拒绝启动**。
+数据库仍是单实例 SQLite，**建库与迁移都手工执行**：启动时比对 `schema_meta` 版本，**不一致会拒绝启动**。
 
-完整的反代配置、生产检查清单、日志轮转、备份、升级流程与数据表说明见 [`docs/deployment.md`](docs/deployment.md)。
+首次部署步骤、nginx 反代与证书、生产检查清单、备份与两类升级流程（换 tag / 手工迁移）见 [`docs/deployment.md`](docs/deployment.md)。
 
 ## 已知限制
 
@@ -286,7 +286,6 @@ curl -X POST http://localhost:8888/manager/providers/create \
 - **Gemini 与 openai/gemini 文件协议未实现**：相关路由未登记，统一 404
 - **代理入口是白名单**：只有路由表列出的路径可用；视频/图片自定义路径须先在 `proxy/router/router.go` 登记
 - **模型的上限与模态字段不参与校验**：`max_context_tokens`、`max_completion_tokens`、`supports_*` 目前只用于配置与展示
-- **无 CI**：测试与构建需本地执行 `make check` / `make build`
 
 其余待优化项见 [`TODO.md`](TODO.md)。
 

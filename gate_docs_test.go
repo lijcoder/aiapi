@@ -33,11 +33,11 @@ import (
 var docBudgets = map[string]int{
 	"AGENTS.md":                9500,
 	"README.md":                17000,
-	"TODO.md":                  7000,
+	"TODO.md":                  7600,
 	"docs/AGENTS.md":           6000,
 	"docs/architecture.md":     21000,
 	"docs/pricing.md":          5000,
-	"docs/deployment.md":       6500,
+	"docs/deployment.md":       11200,
 	"docs/security.md":         5500,
 	"docs/glossary.md":         5000,
 	"frontend/AGENTS.md":       5000,

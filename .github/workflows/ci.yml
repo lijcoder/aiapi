@@ -1,0 +1,66 @@
+name: ci
+
+# 只做检查，不产出镜像：
+#   pull_request  开 PR / PR 有新提交
+#   push main     合并进主干
+# 发版镜像由 release.yml 在打 tag 时构建。
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 门禁与后端：与本地 `make check` 完全一致（gofmt + go vet + 全部测试，含架构/权限种子/文档/schema 版本门禁）。
+  # 这一步存在的意义是「绕不过去」：本地钩子靠 core.hooksPath，换 clone 就没了，--no-verify 也能跳过。
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: make check
+      - run: go build -o /tmp/aiapi .
+
+  # 前端单独构建：frontend/dist/assets 不入库，镜像里的管理台靠这一步的产物；
+  # 放到 PR 阶段是为了让前端编译错误在合并前就暴露，而不是等到发版构建镜像时才发现。
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+
+  # 只构建、不推送：Dockerfile（前端产物、cgo 链接 sqlite3、go:embed）有问题必须在 PR 阶段就红，
+  # 而不是等第一次打 tag 才发现 release 构建挂掉；顺带预热 release 用的 gha 构建缓存。
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: false
+          sbom: false

@@ -206,7 +206,7 @@ constant / log：最底层，谁都可以依赖；它们不反向依赖任何业
 - 数据层测试自建内存 SQLite 并先调 `store.Init(db)`；不要连真实数据目录。
 - 改列时同步 `sqlite.sql`、`store/model/models.go`、`store/schema_test.go` 与迁移台账（RED-16）。
 - 涉及协议解析的改动必须覆盖流式与非流式两种场景；handler 优先覆盖失败路径。
-- 仓库无 CI、无 linter，提交前必须本地跑 `make check`（格式 + `go vet` + `go test`）。
+- 仓库无 linter；CI 与提交前都跑 `make check`（格式 + `go vet` + `go test`）。
 - **测试文件分两类，必须能一眼区分**：
 
   | 类型 | 命名 | 断言对象 | 怎么跑 |
@@ -214,7 +214,7 @@ constant / log：最底层，谁都可以依赖；它们不反向依赖任何业
   | **门禁** | 文件 `gate_*.go`、函数 `TestGate*` | 仓库自身的一致性与规范 | `make gate`（只跑门禁）；`go test ./...` 也会跑到 |
   | **行为测试** | 其余 `*_test.go`、`Test*` | 生产代码的行为 | `make test` |
 
-  门禁**刻意留在 `go test ./...` 里**：本仓库没有 CI，默认测试是"谁跑都全跑"的那道保证；`make gate` 只是给"提交前快速过一遍"提供的快路径。
+  门禁**刻意留在 `go test ./...` 里**：默认测试是"谁跑都全跑"的那道保证；`make gate` 只是给"提交前快速过一遍"提供的快路径。
 - **预提交门禁**：`make hooks` 把 `core.hooksPath` 指向 `.githooks/`（不入库，每个 clone 各执行一次），钩子跑 `make check`，跳过只有 `--no-verify`；接线由 `TestGateGitHooksIsWired` 兜底。
 - **门禁的解析辅助函数有独立单测**（`repoparse_test.go`）：解析写错时门禁不会报错，只会**静默失效**（该拦的没拦），比没有门禁更危险。所以每个解析函数都要钉住"认哪些写法、不认哪些写法"，并验证"解析结果为空"会触发门禁自身的失效守卫。
 - 路由解析用 `go/ast` 做语法感知提取，不用字符串匹配：注释里的调用、换行、缩进都不会影响结果（字符串匹配会把注释掉的注册当成真实路由）。

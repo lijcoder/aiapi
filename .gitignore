@@ -8,3 +8,5 @@ frontend/node_modules/
 frontend/dist/*
 !frontend/dist/index.html
 frontend/.vite/
+# 部署凭据与域名配置（示例见 deploy/.env.example，必须入库）
+deploy/.env

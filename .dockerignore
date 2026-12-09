@@ -1,0 +1,19 @@
+# 构建上下文只需要源码：下面的内容要么会在镜像里重新生成，要么根本用不到。
+.git
+.github
+.vscode
+.githooks
+temp
+out
+
+# 根目录的本地构建产物（git 也忽略）
+aiapi
+
+# 文档与部署控制面不参与镜像构建
+*.md
+docs
+deploy
+
+# 前端依赖与产物在 web 阶段重建
+frontend/node_modules
+frontend/dist

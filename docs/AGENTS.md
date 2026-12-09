@@ -18,7 +18,7 @@
 | [`../README.md`](../README.md) | 面向使用者的入口：快速开始、调用示例、配置参考、已知限制 | 逐条接口清单、运维流程、开发规则、内部实现理由 |
 | [`api.md`](api.md) | 管理接口参考：完整接口表与调用示例 | 部署步骤、开发规范 |
 | [`pricing.md`](pricing.md) | 模型计费配置：规则结构、条件、快照、用量口径 | 计费实现细节（→ `service/billing.go`） |
-| [`deployment.md`](deployment.md) | 部署与运维：数据目录、反代、备份、升级、数据表 | 快速开始（→ README）、迁移 SQL（→ `sql/migrations/`） |
+| [`deployment.md`](deployment.md) | 部署与运维：部署形态（镜像 / compose）、数据目录、反代、备份、升级、数据表 | 快速开始（→ README）、迁移 SQL（→ `sql/migrations/`） |
 | [`../CHANGELOG.md`](../CHANGELOG.md) | 变更历史与影响面 | 未实施的计划（→ `TODO.md`） |
 | [`../TODO.md`](../TODO.md) | 已识别但暂不实施的优化项 | 决策理由（→ decisions）、变更历史 |
 
@@ -55,4 +55,3 @@
 | **目录型 / 参考型**（`api.md` 一行一个接口、`pricing.md` 描述配置结构） | 长度随产品表面线性增长，设上限等于给功能数量设上限 | **与源头一致性门禁**：`api.md` ↔ `manager/router/router.go` 的路由集合双向比对（`gate_arch_test.go`） |
 
 判断方法很简单：**给它设预算会不会逼你删掉有用信息？** 会，就不是预算该管的文档，去找它的源头做一致性校验。
-

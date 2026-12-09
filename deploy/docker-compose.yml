@@ -1,0 +1,59 @@
+# aiapi 单实例部署（ECS）。
+#
+#   app    Go 服务，只监听容器内 8888；数据全部在宿主数据目录里
+#   nginx  反代到 app:8888，TLS 证书由你自己申请后挂进来（不自动签发、不自动续期）
+#
+# 正常用法是 ./deploy.sh <tag>，不要直接 up -d：脚本会先校验数据目录可写、证书是否就位、库结构版本。
+# 变量来自同目录的 .env（见 .env.example），compose 会自动加载。
+name: aiapi
+
+services:
+  app:
+    image: ${ACR_IMAGE}/aiapi:${IMAGE_TAG:-latest}
+    container_name: aiapi
+    restart: unless-stopped
+    # 默认与 Dockerfile 的 USER 一致；宿主数据目录属主不同时改 .env 的 APP_UID/APP_GID
+    user: "${APP_UID:-10001}:${APP_GID:-10001}"
+    volumes:
+      # 数据目录是容器唯一的状态来源：db/ logs/ keys/ files/，升级不碰它
+      - ${DATA_DIR:-/data/aiapi/data}:/data
+    expose:
+      - "8888"
+    # 与镜像里的 HEALTHCHECK 保持一致，显式写出来是因为 nginx 的
+    # depends_on: service_healthy 依赖它（只做存活探针，不探数据库）
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8888/"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    # 没有域名时的临时调试入口：放开下面两行，并在安全组把 8888 只放行你的出口 IP。
+    # 这是明文 HTTP（管理台密码与 API Key 明文过网），有证书后必须删掉。
+    # ports:
+    #   - "127.0.0.1:8888:8888"
+    logging:
+      # 应用自己已写 <数据目录>/logs/app.log，这里只兜住启动期与 panic 的 stderr
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "2"
+
+  nginx:
+    # 拉不到 Docker Hub 时，把官方镜像同步到自己的 ACR，再用 NGINX_IMAGE 指过去
+    image: ${NGINX_IMAGE:-nginx:1.28-alpine}
+    container_name: aiapi-nginx
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"        # 仅做 301 跳转到 https
+      - "443:443"
+    volumes:
+      - ./nginx/aiapi.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${CERT_DIR:-/opt/aiapi/certs}:/etc/nginx/certs:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "2"
