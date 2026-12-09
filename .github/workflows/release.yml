@@ -21,10 +21,10 @@ jobs:
   image:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # tag 可能打在任意提交上，构建前再跑一次门禁，避免把红的提交发出去
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
@@ -38,21 +38,21 @@ jobs:
           test -n "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       - name: 校验仓库变量
         run: |
           test -n "$REGISTRY" || { echo "未配置仓库变量 ACR_REGISTRY" >&2; exit 1; }
           test -n "$NAMESPACE" || { echo "未配置仓库变量 ACR_NAMESPACE" >&2; exit 1; }
 
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ secrets.ACR_USERNAME }}
           password: ${{ secrets.ACR_PASSWORD }}
 
       # 只构建 amd64：ECS 是 amd64，本机是 Apple Silicon，本地 build 再 push 会推出 arm64 镜像。
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64
