@@ -7,6 +7,12 @@ name: sync-image
 #
 # 用法：Actions → sync-image → Run workflow，输入源镜像（如 nginx:1.28-alpine）。
 on:
+  # 临时触发方式：workflow_dispatch 要求文件已存在于默认分支（main），本文件目前只在
+  # feat/docker-deploy 上，所以 Actions 侧边栏看不到「Run workflow」。用 paths 过滤的 push
+  # 触发先跑一次；合入 main 后可以删掉这段 push，只留 workflow_dispatch。
+  push:
+    branches: [feat/docker-deploy]
+    paths: [".github/workflows/sync-image.yml"]
   workflow_dispatch:
     inputs:
       source:
@@ -31,7 +37,7 @@ jobs:
 
       - name: 拉取源镜像
         env:
-          SOURCE: ${{ inputs.source }}
+          SOURCE: ${{ inputs.source || 'nginx:1.28-alpine' }}
         run: |
           docker pull "$SOURCE"
           echo "源镜像 digest："
@@ -45,7 +51,7 @@ jobs:
 
       - name: 打标签并推送
         env:
-          SOURCE: ${{ inputs.source }}
+          SOURCE: ${{ inputs.source || 'nginx:1.28-alpine' }}
           REGISTRY: ${{ vars.ACR_REGISTRY }}
           NAMESPACE: ${{ vars.ACR_NAMESPACE }}
         run: |
