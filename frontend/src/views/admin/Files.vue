@@ -106,11 +106,12 @@ const columns = [
   {
     title: '操作',
     key: 'actions',
-    width: 160,
-    render: row => h(NSpace, { size: 'small' }, {
+    width: 150,
+    fixed: 'right',
+    render: row => h(NSpace, { size: 6 }, {
       default: () => [
-        h(NButton, { size: 'tiny', onClick: () => copyUrl(row) }, { default: () => '复制链接' }),
-        h(NButton, { size: 'tiny', type: 'error', secondary: true, onClick: () => confirmDelete(row) }, { default: () => '删除' }),
+        h(NButton, { size: 'small', tertiary: true, type: 'info', onClick: () => copyUrl(row) }, { default: () => '复制链接' }),
+        h(NButton, { size: 'small', tertiary: true, type: 'error', onClick: () => confirmDelete(row) }, { default: () => '删除' }),
       ],
     }),
   },

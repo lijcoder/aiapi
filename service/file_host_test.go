@@ -40,13 +40,6 @@ func setupFileHostTest(t *testing.T) *sqlx.DB {
 	constant.DataDir = t.TempDir()
 	t.Cleanup(func() { constant.DataDir = oldDir })
 
-	if err := store.C().Setting().Create(&model.SystemSetting{
-		Key:       constant.SettingKeyCacheSyncKeys,
-		Value:     `["file_host_enabled","file_host_ttl_hours","file_host_max_size_mb","file_host_user_quota_mb","file_host_public_base_url","file_host_allowed_mimes","proxy_file_enabled"]`,
-		ValueType: "json",
-	}); err != nil {
-		t.Fatalf("seed cache_sync_keys: %v", err)
-	}
 	refreshFileSettings(t)
 	return db
 }

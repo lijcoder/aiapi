@@ -73,7 +73,6 @@ INSERT OR IGNORE INTO role_menus (role_id, menu_id) VALUES
 -- 系统配置默认值
 INSERT OR IGNORE INTO system_settings (skey, svalue, value_type, description) VALUES
   ('request_log_enabled', 'false', 'bool', '是否记录代理请求日志（request_logs 表）'),
-  ('cache_sync_keys', '["request_log_enabled","file_host_enabled","file_host_ttl_hours","file_host_max_size_mb","file_host_user_quota_mb","file_host_public_base_url","file_host_allowed_mimes","proxy_file_enabled"]', 'json', '需要按需定时同步到本地缓存的系统配置 Key 列表'),
   ('file_host_enabled', 'true', 'bool', '是否允许登录用户上传图片到临时图床'),
   ('file_host_ttl_hours', '24', 'int', '图床图片有效期（小时），过期后公开链接立即 404'),
   ('file_host_max_size_mb', '10', 'int', '图床单图大小上限（MB）'),

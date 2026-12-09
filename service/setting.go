@@ -11,6 +11,21 @@ import (
 	"github.com/lijcoder/aiapi/store/model"
 )
 
+// SettingVO 是面向前端的系统配置视图：数据库记录 + 代码内置的展示元数据。
+// 展示元数据不落库，避免污染面向数据库的 model.SystemSetting。
+type SettingVO struct {
+	model.SystemSetting
+	Name     string            `json:"name,omitempty"`
+	Category string            `json:"category,omitempty"`
+	Options  []SettingOptionVO `json:"options,omitempty"`
+}
+
+// SettingOptionVO 是可枚举配置的候选值展示结构。
+type SettingOptionVO struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
 // ErrSettingNotFound 表示指定的系统配置项不存在。
 var ErrSettingNotFound = errors.New("system setting not found")
 
@@ -33,12 +48,20 @@ func NewSettingService() *SettingService {
 }
 
 // Get 按 key 查询单条系统配置。
-func (s *SettingService) Get(key string) (*model.SystemSetting, error) {
+func (s *SettingService) Get(key string) (*SettingVO, error) {
 	key = strings.TrimSpace(key)
 	if key == "" {
 		return nil, &settingValidationError{msg: "配置键不能为空"}
 	}
-	return store.C().Setting().Get(key)
+	item, err := store.C().Setting().Get(key)
+	if err != nil {
+		return nil, err
+	}
+	if item == nil {
+		return nil, nil
+	}
+	vo := newSettingVO(*item)
+	return &vo, nil
 }
 
 // GetByKeys 按 key 列表批量查询系统配置。
@@ -47,13 +70,13 @@ func (s *SettingService) GetByKeys(keys []string) ([]model.SystemSetting, error)
 }
 
 // List 查询全部系统配置，并自动合并代码定义的内置默认值。
-func (s *SettingService) List() ([]model.SystemSetting, error) {
+func (s *SettingService) List() ([]SettingVO, error) {
 	dbItems, err := store.C().Setting().List()
 	if err != nil {
 		return nil, err
 	}
 
-	result := make([]model.SystemSetting, 0, len(constant.BuiltinSettings))
+	result := make([]SettingVO, 0, len(constant.BuiltinSettings))
 	dbMap := make(map[string]model.SystemSetting, len(dbItems))
 	for _, item := range dbItems {
 		dbMap[item.Key] = item
@@ -61,23 +84,15 @@ func (s *SettingService) List() ([]model.SystemSetting, error) {
 
 	for _, info := range constant.BuiltinSettings {
 		if item, ok := dbMap[info.Key]; ok {
-			if item.Description == "" {
-				item.Description = info.Description
-			}
-			result = append(result, item)
-			delete(dbMap, info.Key)
+			result = append(result, newSettingVO(item))
 		} else {
-			result = append(result, model.SystemSetting{
+			result = append(result, newSettingVO(model.SystemSetting{
 				Key:         info.Key,
 				Value:       info.Default,
 				ValueType:   info.ValueType,
 				Description: info.Description,
-			})
+			}))
 		}
-	}
-
-	for _, item := range dbMap {
-		result = append(result, item)
 	}
 
 	return result, nil
@@ -95,7 +110,7 @@ func (s *SettingService) Create(item *model.SystemSetting) error {
 	if strings.TrimSpace(item.ValueType) == "" {
 		item.ValueType = constant.SettingValueTypeString
 	}
-	normalized, err := validateSettingValue(item.Key, item.ValueType, item.Value)
+	normalized, err := validateSettingValue(item.ValueType, item.Value)
 	if err != nil {
 		return err
 	}
@@ -104,10 +119,14 @@ func (s *SettingService) Create(item *model.SystemSetting) error {
 }
 
 // Update 校验并更新指定系统配置的值。若配置不存在且在内置清单中，则执行 Create。
-func (s *SettingService) Update(key, value string) (*model.SystemSetting, error) {
+func (s *SettingService) Update(key, value string) (*SettingVO, error) {
 	key = strings.TrimSpace(key)
 	if key == "" {
 		return nil, &settingValidationError{msg: "配置键不能为空"}
+	}
+	info := builtinSettingInfo(key)
+	if info == nil {
+		return nil, ErrSettingNotFound
 	}
 
 	existing, err := store.C().Setting().Get(key)
@@ -119,21 +138,11 @@ func (s *SettingService) Update(key, value string) (*model.SystemSetting, error)
 	if existing != nil {
 		vType = existing.ValueType
 	} else {
-		found := false
-		for _, info := range constant.BuiltinSettings {
-			if info.Key == key {
-				vType = info.ValueType
-				desc = info.Description
-				found = true
-				break
-			}
-		}
-		if !found {
-			return nil, ErrSettingNotFound
-		}
+		vType = info.ValueType
+		desc = info.Description
 	}
 
-	normalized, err := validateSettingValue(key, vType, value)
+	normalized, err := validateSettingValue(vType, value)
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +162,7 @@ func (s *SettingService) Update(key, value string) (*model.SystemSetting, error)
 		}
 	}
 
-	return store.C().Setting().Get(key)
+	return s.Get(key)
 }
 
 // Delete 删除指定 key 的系统配置。
@@ -172,35 +181,7 @@ func (s *SettingService) Delete(key string) error {
 	return store.C().Setting().Delete(existing.Key)
 }
 
-func validateSettingValue(key, valueType, raw string) (string, error) {
-	if key == constant.SettingKeyCacheSyncKeys {
-		var keys []string
-		if err := json.Unmarshal([]byte(raw), &keys); err != nil {
-			return "", &settingValidationError{msg: "缓存同步 Key 列表必须是合法的 JSON 字符串数组"}
-		}
-		cleaned := make([]string, 0, len(keys))
-		seen := make(map[string]struct{}, len(keys))
-		for _, k := range keys {
-			k = strings.TrimSpace(k)
-			if k == "" {
-				return "", &settingValidationError{msg: "缓存同步 Key 列表不能包含空字符串"}
-			}
-			if k == constant.SettingKeyCacheSyncKeys {
-				return "", &settingValidationError{msg: "缓存同步 Key 列表不能包含 cache_sync_keys 自身"}
-			}
-			if _, dup := seen[k]; dup {
-				continue
-			}
-			seen[k] = struct{}{}
-			cleaned = append(cleaned, k)
-		}
-		buf, err := json.Marshal(cleaned)
-		if err != nil {
-			return "", &settingValidationError{msg: "缓存同步 Key 列表序列化失败"}
-		}
-		return string(buf), nil
-	}
-
+func validateSettingValue(valueType, raw string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(valueType)) {
 	case constant.SettingValueTypeBool:
 		v := strings.ToLower(strings.TrimSpace(raw))
@@ -223,4 +204,35 @@ func validateSettingValue(key, valueType, raw string) (string, error) {
 	default:
 		return raw, nil
 	}
+}
+
+// newSettingVO 构造面向前端的配置视图，并补上内置配置的名称、分类与缺省说明。
+func newSettingVO(item model.SystemSetting) SettingVO {
+	vo := SettingVO{SystemSetting: item}
+	info := builtinSettingInfo(item.Key)
+	if info == nil {
+		return vo
+	}
+	vo.Name = info.Name
+	vo.Category = info.Category
+	if vo.Description == "" {
+		vo.Description = info.Description
+	}
+	if len(info.Options) > 0 {
+		vo.Options = make([]SettingOptionVO, 0, len(info.Options))
+		for _, opt := range info.Options {
+			vo.Options = append(vo.Options, SettingOptionVO{Value: opt.Value, Label: opt.Label})
+		}
+	}
+	return vo
+}
+
+// builtinSettingInfo 返回 key 对应的内置配置元数据；代码未定义的 key 返回 nil。
+func builtinSettingInfo(key string) *constant.SettingInfo {
+	for i := range constant.BuiltinSettings {
+		if constant.BuiltinSettings[i].Key == key {
+			return &constant.BuiltinSettings[i]
+		}
+	}
+	return nil
 }

@@ -51,10 +51,10 @@ func TestSettingStoreCRUD(t *testing.T) {
 		t.Fatalf("Create 1: %v", err)
 	}
 	if err := ss.Create(&model.SystemSetting{
-		Key:         constant.SettingKeyCacheSyncKeys,
-		Value:       `["request_log_enabled"]`,
+		Key:         "custom_json",
+		Value:       `{"enabled":true}`,
 		ValueType:   "json",
-		Description: "缓存同步列表",
+		Description: "自定义 JSON 配置",
 	}); err != nil {
 		t.Fatalf("Create 2: %v", err)
 	}

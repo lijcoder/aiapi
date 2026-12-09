@@ -46,13 +46,14 @@ func setupSettingHandlerDB(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed request_log_enabled: %v", err)
 	}
+	// 数据库里代码未定义的脏 Key：不展示、不允许更新
 	if err := store.C().Setting().Create(&model.SystemSetting{
-		Key:         constant.SettingKeyCacheSyncKeys,
-		Value:       `["request_log_enabled"]`,
-		ValueType:   constant.SettingValueTypeJSON,
-		Description: "缓存同步列表",
+		Key:         "legacy_flag",
+		Value:       "true",
+		ValueType:   constant.SettingValueTypeBool,
+		Description: "历史遗留开关",
 	}); err != nil {
-		t.Fatalf("seed cache_sync_keys: %v", err)
+		t.Fatalf("seed legacy_flag: %v", err)
 	}
 }
 
@@ -65,6 +66,11 @@ func TestSettingHandlers(t *testing.T) {
 	}
 	if len(items) != len(constant.BuiltinSettings) {
 		t.Fatalf("len(items) = %d, want %d (all builtin settings)", len(items), len(constant.BuiltinSettings))
+	}
+	for _, item := range items {
+		if item.Key == "legacy_flag" {
+			t.Fatalf("dirty key %s should not be listed", item.Key)
+		}
 	}
 
 	// 正常更新
@@ -97,5 +103,13 @@ func TestSettingHandlers(t *testing.T) {
 		Value: "1",
 	}); bizErr == nil || bizErr.Code != base.CodeNotFound {
 		t.Fatalf("missing key bizErr = %+v, want CodeNotFound", bizErr)
+	}
+
+	// 数据库里代码未定义的 Key 视同不存在
+	if _, bizErr := UpdateSetting(context.Background(), &UpdateSettingReq{
+		Key:   "legacy_flag",
+		Value: "false",
+	}); bizErr == nil || bizErr.Code != base.CodeNotFound {
+		t.Fatalf("dirty key bizErr = %+v, want CodeNotFound", bizErr)
 	}
 }

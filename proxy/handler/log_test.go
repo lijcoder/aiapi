@@ -111,14 +111,6 @@ func setupLogHandlerTestDB(t *testing.T) *sqlx.DB {
 	}
 	service.NewLocalCacheSettingService().Clear()
 	if err := store.C().Setting().Create(&model.SystemSetting{
-		Key:         constant.SettingKeyCacheSyncKeys,
-		Value:       `["request_log_enabled"]`,
-		ValueType:   constant.SettingValueTypeJSON,
-		Description: "缓存同步列表",
-	}); err != nil {
-		t.Fatalf("seed cache_sync_keys: %v", err)
-	}
-	if err := store.C().Setting().Create(&model.SystemSetting{
 		Key:         constant.SettingKeyRequestLogEnabled,
 		Value:       "true",
 		ValueType:   constant.SettingValueTypeBool,

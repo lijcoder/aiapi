@@ -1,9 +1,7 @@
 package service
 
 import (
-	"encoding/json"
 	"log/slog"
-	"strings"
 
 	"github.com/lijcoder/aiapi/constant"
 )
@@ -53,44 +51,10 @@ func (s *LocalCacheSettingService) Clear() {
 	s.cache.Clear(CacheNameSystemSettings)
 }
 
-// Refresh 按 cache_sync_keys 配置从数据库按需拉取系统配置并原子替换本地缓存。
+// Refresh 按代码内置且标记为缓存的 Key 列表从数据库拉取系统配置并原子替换本地缓存。
 // 查询或解析失败时保留上一次成功同步的缓存快照，避免影响代理主链路。
 func (s *LocalCacheSettingService) Refresh() error {
-	keysCfg, err := s.setting.Get(constant.SettingKeyCacheSyncKeys)
-	if err != nil {
-		slog.Error("[SettingCache] load cache_sync_keys failed", "err", err)
-		return err
-	}
-	if keysCfg == nil || strings.TrimSpace(keysCfg.Value) == "" {
-		s.cache.ReplaceAll(CacheNameSystemSettings, nil)
-		return nil
-	}
-
-	var rawKeys []string
-	if err := json.Unmarshal([]byte(keysCfg.Value), &rawKeys); err != nil {
-		slog.Error("[SettingCache] parse cache_sync_keys failed", "err", err, "value", keysCfg.Value)
-		return err
-	}
-
-	keys := make([]string, 0, len(rawKeys))
-	seen := make(map[string]struct{}, len(rawKeys))
-	for _, k := range rawKeys {
-		k = strings.TrimSpace(k)
-		if k == "" || k == constant.SettingKeyCacheSyncKeys {
-			continue
-		}
-		if _, dup := seen[k]; dup {
-			continue
-		}
-		seen[k] = struct{}{}
-		keys = append(keys, k)
-	}
-
-	if len(keys) == 0 {
-		s.cache.ReplaceAll(CacheNameSystemSettings, nil)
-		return nil
-	}
-
+	keys := constant.CachedSettingKeys()
 	items, err := s.setting.GetByKeys(keys)
 	if err != nil {
 		slog.Error("[SettingCache] load settings by keys failed", "err", err, "keys", keys)
