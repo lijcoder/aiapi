@@ -1,6 +1,8 @@
 # 部署与运维
 
 > 首次安装与调用示例见 [`../README.md`](../README.md)；数据库结构与迁移见 [`../sql/AGENTS.md`](../sql/AGENTS.md) 与 [`../sql/migrations/README.md`](../sql/migrations/README.md)。
+>
+> 按步骤执行的部署手册（环境准备、首次启动、升级、故障处置）见 [`deploy-runbook.md`](deploy-runbook.md)。
 
 ## 部署形态
 

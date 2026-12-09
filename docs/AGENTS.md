@@ -19,6 +19,7 @@
 | [`api.md`](api.md) | 管理接口参考：完整接口表与调用示例 | 部署步骤、开发规范 |
 | [`pricing.md`](pricing.md) | 模型计费配置：规则结构、条件、快照、用量口径 | 计费实现细节（→ `service/billing.go`） |
 | [`deployment.md`](deployment.md) | 部署与运维：部署形态（镜像 / compose）、数据目录、反代、备份、升级、数据表 | 快速开始（→ README）、迁移 SQL（→ `sql/migrations/`） |
+| [`deploy-runbook.md`](deploy-runbook.md) | 按步骤执行的 ECS 部署手册：环境准备、建库、首次启动、升级、故障处置、坑位清单 | 概念与策略（→ `deployment.md`）、迁移 SQL（→ `sql/migrations/`） |
 | [`../CHANGELOG.md`](../CHANGELOG.md) | 变更历史与影响面 | 未实施的计划（→ `TODO.md`） |
 | [`../TODO.md`](../TODO.md) | 已识别但暂不实施的优化项 | 决策理由（→ decisions）、变更历史 |
 

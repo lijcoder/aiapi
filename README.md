@@ -273,7 +273,7 @@ curl -X POST http://localhost:8888/manager/providers/create \
 
 数据库仍是单实例 SQLite，**建库与迁移都手工执行**：启动时比对 `schema_meta` 版本，**不一致会拒绝启动**。
 
-首次部署步骤、nginx 反代与证书、生产检查清单、备份与两类升级流程（换 tag / 手工迁移）见 [`docs/deployment.md`](docs/deployment.md)。
+首次部署步骤、nginx 反代与证书、生产检查清单、备份与两类升级流程（换 tag / 手工迁移）见 [`docs/deployment.md`](docs/deployment.md)，逐步操作手册见 [`docs/deploy-runbook.md`](docs/deploy-runbook.md)。
 
 ## 已知限制
 
