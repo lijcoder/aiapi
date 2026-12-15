@@ -189,7 +189,7 @@ curl -X POST {{ORIGIN}}/proxy/<provider>/image-generation/v1/images/edits \
 ```
 
 <Tip type="warning" title="调用限制">
-  仅支持 JSON 请求体（不支持 OpenAI SDK 的 multipart 文件上传），参考图请用公网 URL、`mm_file://` 或 `data:` URI；单请求 body 上限 30 MB。图片生成耗时可能接近 600 秒，客户端超时请设置不低于 600 秒；接口非幂等，超时或重试会重复生成与计费，请关闭 SDK 自动重试。返回的图片 URL 约 24 小时有效，请及时下载保存。
+  仅支持 JSON 请求体（不支持 OpenAI SDK 的 multipart 文件上传），参考图请用公网 URL、`mm_file://` 或 `data:` URI；单请求 body 上限 100 MB。图片生成耗时可能接近 600 秒，客户端超时请设置不低于 600 秒；接口非幂等，超时或重试会重复生成与计费，请关闭 SDK 自动重试。返回的图片 URL 约 24 小时有效，请及时下载保存。
 </Tip>
 
 <Tip type="info" title="计费">
