@@ -73,12 +73,13 @@ INSERT OR IGNORE INTO role_menus (role_id, menu_id) VALUES
 -- 系统配置默认值
 INSERT OR IGNORE INTO system_settings (skey, svalue, value_type, description) VALUES
   ('request_log_enabled', 'false', 'bool', '是否记录代理请求日志（request_logs 表）'),
-  ('file_host_enabled', 'true', 'bool', '是否允许登录用户上传图片到临时图床'),
-  ('file_host_ttl_hours', '24', 'int', '图床图片有效期（小时），过期后公开链接立即 404'),
-  ('file_host_max_size_mb', '10', 'int', '图床单图大小上限（MB）'),
-  ('file_host_user_quota_mb', '1024', 'int', '图床每用户未过期图片的总容量上限（MB），0 为不限制'),
+  ('file_host_enabled', 'true', 'bool', '是否允许登录用户上传图片或视频到临时图床'),
+  ('file_host_ttl_hours', '24', 'int', '图床文件有效期（小时），过期后公开链接立即 404'),
+  ('file_host_max_size_mb', '100', 'int', '图床单文件大小上限（MB）'),
+  ('file_host_user_quota_mb', '1024', 'int', '图床每用户未过期图片与视频的总容量上限（MB），0 为不限制'),
   ('file_host_public_base_url', '', 'string', '图床外链前缀；留空返回相对路径 /i/<token>'),
-  ('file_host_allowed_mimes', '["image/png","image/jpeg","image/gif"]', 'json', '图床允许上传的 MIME 列表'),
+  ('file_host_allowed_mimes', '["image/png","image/jpeg","image/gif"]', 'json', '图床允许上传的图片 MIME 列表'),
+  ('file_host_allowed_video_mimes', '["video/mp4","video/webm","video/quicktime"]', 'json', '图床允许上传的视频 MIME 列表'),
   ('proxy_file_enabled', 'false', 'bool', '是否启用 /proxy 文件接口（上传、查询、下载、删除）；关闭后全部返回 404');
 
 -- 建管理员账号并分配角色（password 用 bcrypt 生成，替换 <bcrypt-hash>）

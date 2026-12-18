@@ -61,6 +61,10 @@ function openImage(url) {
   window.open(url, '_blank', 'noopener')
 }
 
+function isVideo(row) {
+  return typeof row.mime === 'string' && row.mime.startsWith('video/')
+}
+
 async function copyUrl(row) {
   const ok = await copyText(row.url)
   if (ok) message.success('已复制')
@@ -69,8 +73,8 @@ async function copyUrl(row) {
 
 function confirmDelete(row) {
   dialog.warning({
-    title: '删除图片',
-    content: `确定删除 ID ${row.id}（用户 ${row.owner_id}）的图片？链接会立即失效。`,
+    title: '删除文件',
+    content: `确定删除 ID ${row.id}（用户 ${row.owner_id}）的文件？链接会立即失效。`,
     positiveText: '删除',
     negativeText: '取消',
     onPositiveClick: async () => {
@@ -90,17 +94,26 @@ const columns = [
     title: '预览',
     key: 'preview',
     width: 78,
-    render: row => h('img', {
-      src: row.url,
-      style: 'width:46px;height:46px;object-fit:cover;border-radius:4px;cursor:zoom-in;background:#f5f7fa',
-      onClick: () => openImage(row.url),
-    }),
+    render: row => {
+      const style = 'width:46px;height:46px;object-fit:cover;border-radius:4px;cursor:zoom-in;background:#f5f7fa'
+      if (isVideo(row)) {
+        return h('video', {
+          src: row.url,
+          muted: true,
+          preload: 'metadata',
+          playsinline: true,
+          style,
+          onClick: () => openImage(row.url),
+        })
+      }
+      return h('img', { src: row.url, style, onClick: () => openImage(row.url) })
+    },
   },
   { title: 'ID', key: 'id', width: 70 },
   { title: '用户', key: 'owner_id', width: 80 },
   { title: '类型', key: 'mime', width: 110 },
   { title: '大小', key: 'size', width: 96, render: row => fmtSize(row.size) },
-  { title: '尺寸', key: 'dims', width: 110, render: row => `${row.width}×${row.height}` },
+  { title: '尺寸', key: 'dims', width: 110, render: row => (isVideo(row) ? '-' : `${row.width}×${row.height}`) },
   { title: '过期时间', key: 'expires_at', width: 170, render: row => formatTime(row.expires_at) },
   { title: '创建时间', key: 'created_at', width: 170, render: row => formatTime(row.created_at) },
   {

@@ -10,6 +10,8 @@ const (
 	SettingKeyFileHostUserQuotaMB   = "file_host_user_quota_mb"
 	SettingKeyFileHostPublicBaseURL = "file_host_public_base_url"
 	SettingKeyFileHostAllowedMimes  = "file_host_allowed_mimes"
+	// SettingKeyFileHostAllowedVideoMimes 是视频上传的独立白名单，缺省时默认放行 MP4 / WebM / MOV。
+	SettingKeyFileHostAllowedVideoMimes = "file_host_allowed_video_mimes"
 	// SettingKeyProxyFileEnabled 控制 /proxy 文件接口整体是否启用。
 	SettingKeyProxyFileEnabled = "proxy_file_enabled"
 )
@@ -63,11 +65,11 @@ var BuiltinSettings = []SettingInfo{
 		Cached:      true,
 		Default:     "true",
 		ValueType:   SettingValueTypeBool,
-		Description: "是否允许登录用户上传图片到临时图床",
+		Description: "是否允许登录用户上传图片或视频到临时图床",
 	},
 	{
 		Key:         SettingKeyFileHostTTLHours,
-		Name:        "图床图片有效期（小时）",
+		Name:        "图床文件有效期（小时）",
 		Category:    SettingCategoryFileHost,
 		Cached:      true,
 		Default:     "24",
@@ -76,12 +78,12 @@ var BuiltinSettings = []SettingInfo{
 	},
 	{
 		Key:         SettingKeyFileHostMaxSizeMB,
-		Name:        "图床单图上限（MB）",
+		Name:        "图床单文件上限（MB）",
 		Category:    SettingCategoryFileHost,
 		Cached:      true,
-		Default:     "10",
+		Default:     "100",
 		ValueType:   SettingValueTypeInt,
-		Description: "单张图片允许的最大字节数（MB），超过上传失败",
+		Description: "单个图片或视频文件允许的最大字节数（MB），超过上传失败；最大可设为 100，且仍受全局请求体上限约束",
 	},
 	{
 		Key:         SettingKeyFileHostUserQuotaMB,
@@ -90,7 +92,7 @@ var BuiltinSettings = []SettingInfo{
 		Cached:      true,
 		Default:     "1024",
 		ValueType:   SettingValueTypeInt,
-		Description: "每个用户未过期图片的总容量上限（MB），0 表示不限制",
+		Description: "每个用户未过期图片与视频的总容量上限（MB），0 表示不限制",
 	},
 	{
 		Key:         SettingKeyFileHostPublicBaseURL,
@@ -113,6 +115,20 @@ var BuiltinSettings = []SettingInfo{
 			{Value: "image/png", Label: "PNG"},
 			{Value: "image/jpeg", Label: "JPEG"},
 			{Value: "image/gif", Label: "GIF"},
+		},
+	},
+	{
+		Key:         SettingKeyFileHostAllowedVideoMimes,
+		Name:        "图床允许的视频类型",
+		Category:    SettingCategoryFileHost,
+		Cached:      true,
+		Default:     `["video/mp4","video/webm","video/quicktime"]`,
+		ValueType:   SettingValueTypeJSON,
+		Description: "允许上传的视频 MIME 列表；只支持 mp4 / webm / mov（按文件头识别，不信任扩展名）",
+		Options: []SettingOption{
+			{Value: "video/mp4", Label: "MP4"},
+			{Value: "video/webm", Label: "WebM"},
+			{Value: "video/quicktime", Label: "MOV"},
 		},
 	},
 	{

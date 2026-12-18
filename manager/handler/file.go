@@ -55,7 +55,7 @@ type uploadFileResp struct {
 
 // ===== 上传（multipart，手写适配） =====
 
-// UploadFileSelf 上传一张图片。字段名 file，multipart/form-data。
+// UploadFileSelf 上传一个图片或视频文件。字段名 file，multipart/form-data。
 // 这是 /manager 下唯一的 multipart 接口：base.Wrap 用 JSON 绑定请求体，不能复用，
 // 因此直接写成 echo.HandlerFunc，失败时用 base.Fail 输出统一 envelope。
 func UploadFileSelf(c echo.Context) error {
@@ -66,7 +66,7 @@ func UploadFileSelf(c echo.Context) error {
 
 	fh, err := c.FormFile("file")
 	if err != nil {
-		return base.Fail(c, base.CodeBadRequest, "请选择要上传的图片文件")
+		return base.Fail(c, base.CodeBadRequest, "请选择要上传的文件")
 	}
 	f, err := fh.Open()
 	if err != nil {
@@ -81,11 +81,11 @@ func UploadFileSelf(c echo.Context) error {
 		case errors.Is(err, service.ErrFileHostDisabled):
 			return base.Fail(c, base.CodeBadRequest, "图床未启用")
 		case errors.Is(err, service.ErrFileTooLarge):
-			return base.Fail(c, base.CodeBadRequest, "图片超过大小上限")
+			return base.Fail(c, base.CodeBadRequest, "文件超过大小上限")
 		case errors.Is(err, service.ErrFileUnsupported):
-			return base.Fail(c, base.CodeBadRequest, "仅支持 PNG / JPEG / GIF 图片")
+			return base.Fail(c, base.CodeBadRequest, "不支持的文件类型，仅支持 PNG / JPEG / GIF 图片或 MP4 / WebM / MOV 视频")
 		case errors.Is(err, service.ErrFileQuotaExceeded):
-			return base.Fail(c, base.CodeBadRequest, "存储空间不足，请删除旧图片后重试")
+			return base.Fail(c, base.CodeBadRequest, "存储空间不足，请删除旧文件后重试")
 		default:
 			slog.Error("[FileHost] upload failed", "user_id", user.ID, "err", err)
 			return base.Fail(c, base.CodeUnknown, "系统繁忙，请稍后重试")
@@ -197,7 +197,7 @@ type deleteFileReq struct {
 	ID int64 `json:"id"`
 }
 
-// DeleteFileSelf 删除自己的图片。
+// DeleteFileSelf 删除自己的文件。
 func DeleteFileSelf(ctx context.Context, req *deleteFileReq) (*struct{}, *base.BizError) {
 	cur := base.CurrentUser(ctx)
 	if cur == nil {
@@ -209,7 +209,7 @@ func DeleteFileSelf(ctx context.Context, req *deleteFileReq) (*struct{}, *base.B
 	return &struct{}{}, nil
 }
 
-// DeleteFileAdmin 删除指定图片（超管，不限制归属）。
+// DeleteFileAdmin 删除指定文件（超管，不限制归属）。
 func DeleteFileAdmin(ctx context.Context, req *deleteFileReq) (*struct{}, *base.BizError) {
 	if err := service.NewFileHostService().Delete(req.ID, 0); err != nil {
 		return nil, fileHostBizError(err, "delete admin", req.ID)

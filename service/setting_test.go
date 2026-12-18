@@ -183,6 +183,9 @@ func TestSettingServiceListOnlyBuiltinKeys(t *testing.T) {
 	if got := byKey[constant.SettingKeyFileHostAllowedMimes]; len(got.Options) != 3 {
 		t.Fatalf("file_host_allowed_mimes options = %+v, want 3 项", got.Options)
 	}
+	if got := byKey[constant.SettingKeyFileHostAllowedVideoMimes]; len(got.Options) != 3 {
+		t.Fatalf("file_host_allowed_video_mimes options = %+v, want 3 项", got.Options)
+	}
 
 	// 更新后的返回值同样带展示元数据，避免前端保存后配置项掉出分类分组
 	updated, err := NewSettingService().Update(constant.SettingKeyFileHostTTLHours, "36")

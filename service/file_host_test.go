@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"image"
 	"image/png"
@@ -59,6 +60,28 @@ func tinyPNG(t *testing.T, w, h int) []byte {
 		t.Fatalf("encode png: %v", err)
 	}
 	return buf.Bytes()
+}
+
+func testMP4Header(major string, compatibles ...string) []byte {
+	size := 16 + 4*len(compatibles)
+	b := make([]byte, size)
+	binary.BigEndian.PutUint32(b[:4], uint32(size))
+	copy(b[4:8], "ftyp")
+	copy(b[8:12], major)
+	b[12] = 0x00
+	b[13] = 0x00
+	b[14] = 0x02
+	b[15] = 0x00
+	for i, brand := range compatibles {
+		copy(b[16+4*i:], brand)
+	}
+	return b
+}
+
+var testWebMBytes = []byte{
+	0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81, 0x01, 0x42, 0xF7, 0x81, 0x01,
+	0x42, 0xF2, 0x81, 0x04, 0x42, 0xF3, 0x81, 0x08, 0x42, 0x82, 0x84, 'w', 'e', 'b', 'm',
+	0x42, 0x87, 0x81, 0x04, 0x42, 0x85, 0x81, 0x02,
 }
 
 func TestProxyFileDisabledByDefault(t *testing.T) {
@@ -173,6 +196,95 @@ func TestFileHostRejectsBadInput(t *testing.T) {
 	refreshFileSettings(t)
 	if _, err := svc.Upload(1, bytes.NewReader(bytes.Repeat([]byte("a"), 2<<20))); !errors.Is(err, ErrFileTooLarge) {
 		t.Fatalf("large upload = %v, want ErrFileTooLarge", err)
+	}
+}
+
+func TestFileHostUploadVideo(t *testing.T) {
+	setupFileHostTest(t)
+	svc := NewFileHostService()
+	cases := []struct {
+		name string
+		data []byte
+		mime string
+		ext  string
+	}{
+		{"mp4", testMP4Header("isom", "mp41"), "video/mp4", "mp4"},
+		{"webm", testWebMBytes, "video/webm", "webm"},
+		{"mov", testMP4Header("qt  ", "qt  "), "video/quicktime", "mov"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			item, err := svc.Upload(1, bytes.NewReader(tc.data))
+			if err != nil {
+				t.Fatalf("upload video: %v", err)
+			}
+			if item.Mime != tc.mime || item.Ext != tc.ext {
+				t.Fatalf("item mime/ext = %s/%s, want %s/%s", item.Mime, item.Ext, tc.mime, tc.ext)
+			}
+			if item.Width != 0 || item.Height != 0 {
+				t.Fatalf("video dimensions = %d×%d, want 0×0", item.Width, item.Height)
+			}
+			if item.Size != int64(len(tc.data)) {
+				t.Fatalf("item size = %d, want %d", item.Size, len(tc.data))
+			}
+			_, f, err := svc.Open(item.Token)
+			if err != nil {
+				t.Fatalf("open video: %v", err)
+			}
+			defer f.Close()
+			got, err := io.ReadAll(f)
+			if err != nil || !bytes.Equal(got, tc.data) {
+				t.Fatalf("video content mismatch, err=%v", err)
+			}
+		})
+	}
+}
+
+func TestFileHostRejectsUnknownVideoContainer(t *testing.T) {
+	setupFileHostTest(t)
+	svc := NewFileHostService()
+	// 合法 ftyp 但 brand 既不是 MP4 视频也不是 MOV（如 HEIC 图片）。
+	if _, err := svc.Upload(1, bytes.NewReader(testMP4Header("heic", "mif1"))); !errors.Is(err, ErrFileUnsupported) {
+		t.Fatalf("heic ftyp upload = %v, want ErrFileUnsupported", err)
+	}
+	// ftyp box 声明的长度超过实际文件，不能放行。
+	truncated := testMP4Header("isom", "mp41")
+	binary.BigEndian.PutUint32(truncated[:4], 64)
+	if _, err := svc.Upload(1, bytes.NewReader(truncated)); !errors.Is(err, ErrFileUnsupported) {
+		t.Fatalf("truncated ftyp upload = %v, want ErrFileUnsupported", err)
+	}
+	// 只有 4 个 EBML 魔数字节之外的随机文本不应被当作 WebM。
+	if _, err := svc.Upload(1, bytes.NewReader([]byte("<html>not a video</html>"))); !errors.Is(err, ErrFileUnsupported) {
+		t.Fatalf("html upload = %v, want ErrFileUnsupported", err)
+	}
+}
+
+func TestFileHostVideoMimeWhitelist(t *testing.T) {
+	setupFileHostTest(t)
+	svc := NewFileHostService()
+	if err := store.C().Setting().Create(&model.SystemSetting{
+		Key:       constant.SettingKeyFileHostAllowedVideoMimes,
+		Value:     `["video/mp4"]`,
+		ValueType: constant.SettingValueTypeJSON,
+	}); err != nil {
+		t.Fatalf("set allowed video mimes: %v", err)
+	}
+	refreshFileSettings(t)
+
+	if _, err := svc.Upload(1, bytes.NewReader(testMP4Header("isom", "mp41"))); err != nil {
+		t.Fatalf("allowed mp4 upload: %v", err)
+	}
+	if _, err := svc.Upload(1, bytes.NewReader(testWebMBytes)); !errors.Is(err, ErrFileUnsupported) {
+		t.Fatalf("disallowed webm upload = %v, want ErrFileUnsupported", err)
+	}
+
+	// 空数组表示明确禁止所有视频，不能回退到默认白名单。
+	if err := store.C().Setting().UpdateValue(constant.SettingKeyFileHostAllowedVideoMimes, `[]`); err != nil {
+		t.Fatalf("clear allowed video mimes: %v", err)
+	}
+	refreshFileSettings(t)
+	if _, err := svc.Upload(1, bytes.NewReader(testMP4Header("isom", "mp41"))); !errors.Is(err, ErrFileUnsupported) {
+		t.Fatalf("empty whitelist upload = %v, want ErrFileUnsupported", err)
 	}
 }
 

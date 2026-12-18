@@ -8,14 +8,14 @@
       <n-upload
         :show-file-list="false"
         :custom-request="handleUpload"
-        accept="image/png,image/jpeg,image/gif"
+        accept="image/png,image/jpeg,image/gif,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
         multiple
       >
         <n-upload-dragger>
           <div class="drop">
-            <n-icon size="30" class="drop-icon"><ImagesOutline /></n-icon>
-            <div>拖拽图片到此处，或点击选择</div>
-            <div class="hint">支持 PNG / JPEG / GIF，单图不超过 {{ fmtSize(maxSizeBytes) }}</div>
+            <n-icon size="30" class="drop-icon"><CloudUploadOutline /></n-icon>
+            <div>拖拽图片或视频到此处，或点击选择</div>
+            <div class="hint">支持 PNG / JPEG / GIF 图片、MP4 / WebM / MOV 视频，单个文件不超过 {{ fmtSize(maxSizeBytes) }}</div>
           </div>
         </n-upload-dragger>
       </n-upload>
@@ -35,12 +35,21 @@
         />
       </div>
 
-      <div v-if="files.length === 0" class="empty">还没有图片</div>
+      <div v-if="files.length === 0" class="empty">还没有文件</div>
       <div v-else class="grid">
         <div v-for="f in files" :key="f.id" class="tile">
-          <img class="thumb" :src="f.url" :alt="f.token" loading="lazy" @click="openImage(f.url)" />
+          <video
+            v-if="isVideo(f)"
+            class="thumb"
+            :src="f.url"
+            controls
+            preload="metadata"
+            playsinline
+          ></video>
+          <img v-else class="thumb" :src="f.url" :alt="f.token" loading="lazy" @click="openFile(f.url)" />
           <div class="tile-meta">
-            <span>{{ f.width }}×{{ f.height }} · {{ fmtSize(f.size) }}</span>
+            <span v-if="isVideo(f)">视频 · {{ fmtSize(f.size) }}</span>
+            <span v-else>{{ f.width }}×{{ f.height }} · {{ fmtSize(f.size) }}</span>
             <span :class="remainingSeconds(f) < 3600 ? 'expiring' : 'hint'">{{ remainingText(f) }}</span>
           </div>
           <div class="tile-actions">
@@ -69,7 +78,7 @@ import {
   NCard, NUpload, NUploadDragger, NButton, NProgress, NPagination, NIcon,
   useMessage, useDialog
 } from 'naive-ui'
-import { ImagesOutline } from '@vicons/ionicons5'
+import { CloudUploadOutline } from '@vicons/ionicons5'
 import { listMyFiles, uploadFile, deleteMyFile } from '../api'
 import { copyText } from '../utils'
 
@@ -83,7 +92,7 @@ const pageSize = ref(20)
 const usedBytes = ref(0)
 const quotaBytes = ref(0)
 const ttlHours = ref(24)
-const maxSizeBytes = ref(10 * 1024 * 1024)
+const maxSizeBytes = ref(100 * 1024 * 1024)
 const now = ref(Date.now())
 let timer = null
 
@@ -110,7 +119,11 @@ function remainingText(f) {
   return `剩 ${Math.ceil(s / 3600)} 小时`
 }
 
-function openImage(url) {
+function isVideo(f) {
+  return typeof f.mime === 'string' && f.mime.startsWith('video/')
+}
+
+function openFile(url) {
   window.open(url, '_blank', 'noopener')
 }
 
@@ -122,7 +135,7 @@ async function load() {
     usedBytes.value = d.used_bytes || 0
     quotaBytes.value = d.quota_bytes || 0
     ttlHours.value = d.ttl_hours || 24
-    maxSizeBytes.value = d.max_size_bytes || 10 * 1024 * 1024
+    maxSizeBytes.value = d.max_size_bytes || 100 * 1024 * 1024
   } catch (e) {
     message.error(e.msg || '加载失败')
   }
@@ -135,7 +148,7 @@ async function handleUpload({ file, onFinish, onError }) {
     return
   }
   if (raw.size > maxSizeBytes.value) {
-    message.error(`单图不能超过 ${fmtSize(maxSizeBytes.value)}`)
+    message.error(`单个文件不能超过 ${fmtSize(maxSizeBytes.value)}`)
     onError()
     return
   }
@@ -154,7 +167,8 @@ async function handleUpload({ file, onFinish, onError }) {
 }
 
 async function copy(kind, f) {
-  const text = kind === 'md' ? `![image](${f.url})` : f.url
+  let text = f.url
+  if (kind === 'md') text = isVideo(f) ? `[video](${f.url})` : `![image](${f.url})`
   const ok = await copyText(text)
   if (ok) message.success('已复制')
   else message.error('复制失败，请手动复制')
@@ -162,7 +176,7 @@ async function copy(kind, f) {
 
 function confirmDelete(f) {
   dialog.warning({
-    title: '删除图片',
+    title: '删除文件',
     content: '删除后链接立即失效，且不可恢复。确定删除？',
     positiveText: '删除',
     negativeText: '取消',
@@ -227,9 +241,11 @@ onUnmounted(() => {
   width: 100%;
   height: 150px;
   object-fit: cover;
-  cursor: zoom-in;
   background: #f5f7fa;
   display: block;
+}
+img.thumb {
+  cursor: zoom-in;
 }
 .tile-meta {
   display: flex;

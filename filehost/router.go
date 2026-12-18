@@ -19,7 +19,7 @@ func Register(e *echo.Echo) {
 	e.GET("/i/:token", publicFile)
 }
 
-// publicFile 公开读取图片。token 非法、记录不存在、已过期、物理文件缺失一律 404。
+// publicFile 公开读取图片或视频。token 非法、记录不存在、已过期、物理文件缺失一律 404。
 func publicFile(c echo.Context) error {
 	item, f, err := service.NewFileHostService().Open(c.Param("token"))
 	if err != nil {

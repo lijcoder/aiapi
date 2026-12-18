@@ -3,6 +3,7 @@ package handler
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"image"
 	"image/png"
@@ -113,6 +114,31 @@ func TestUploadFileRejectsNonImage(t *testing.T) {
 	}
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+}
+
+func TestUploadFileAcceptsVideo(t *testing.T) {
+	setupFileHandlerDB(t)
+
+	data := make([]byte, 20)
+	binary.BigEndian.PutUint32(data[:4], 20)
+	copy(data[4:8], "ftyp")
+	copy(data[8:12], "isom")
+	copy(data[16:20], "mp41")
+	c, rec := newUploadContext(t, data, &model.User{ID: 1})
+	if err := UploadFileSelf(c); err != nil {
+		t.Fatalf("handler: %v", err)
+	}
+	if rec.Code != http.StatusOK {
+		t.Fatalf("upload status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+	}
+	code, dataOut := decodeEnvelope(t, rec)
+	if code != 0 {
+		t.Fatalf("upload code = %d, want 0", code)
+	}
+	item := dataOut["item"].(map[string]any)
+	if item["mime"] != "video/mp4" || item["width"].(float64) != 0 || item["height"].(float64) != 0 {
+		t.Fatalf("unexpected video item: %+v", item)
 	}
 }
 
