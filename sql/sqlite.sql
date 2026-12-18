@@ -144,11 +144,11 @@ CREATE TABLE IF NOT EXISTS files (
     token      TEXT NOT NULL,              -- 公开访问标识：22 字符 base64url 随机值
     filename   TEXT NOT NULL DEFAULT '',   -- 上传时的原始文件名（Anthropic Files API 回显）
     sha256     TEXT NOT NULL,              -- 内容哈希（hex），物理文件名
-    ext        TEXT NOT NULL,              -- 规范化扩展名：png/jpg/gif
+    ext        TEXT NOT NULL,              -- 规范化扩展名：png/jpg/gif/mp4/webm/mov
     mime       TEXT NOT NULL,
     size       INTEGER NOT NULL,           -- 字节
-    width      INTEGER NOT NULL DEFAULT 0,
-    height     INTEGER NOT NULL DEFAULT 0,
+    width      INTEGER NOT NULL DEFAULT 0, -- 图片宽；视频为 0
+    height     INTEGER NOT NULL DEFAULT 0, -- 图片高；视频为 0
     owner_id   INTEGER NOT NULL DEFAULT 0, -- 上传用户 users.id
     expires_at DATETIME NOT NULL,          -- 过期时刻；到点后公开访问 404
     created_at DATETIME DEFAULT (datetime('now', 'localtime'))

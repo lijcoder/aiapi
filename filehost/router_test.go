@@ -2,6 +2,7 @@ package filehost
 
 import (
 	"bytes"
+	"encoding/binary"
 	"image"
 	"image/png"
 	"net/http"
@@ -94,5 +95,33 @@ func TestPublicFileServesImage(t *testing.T) {
 	}
 	if !bytes.Equal(rec.Body.Bytes(), buf.Bytes()) {
 		t.Fatalf("served body mismatch")
+	}
+}
+
+func TestPublicFileServesVideo(t *testing.T) {
+	setupFileHost(t)
+
+	data := make([]byte, 20)
+	binary.BigEndian.PutUint32(data[:4], 20)
+	copy(data[4:8], "ftyp")
+	copy(data[8:12], "isom")
+	copy(data[16:20], "mp41")
+	item, err := service.NewFileHostService().Upload(1, bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("upload video: %v", err)
+	}
+
+	rec := serveToken(t, item.Token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if got := rec.Header().Get("Content-Type"); got != "video/mp4" {
+		t.Fatalf("Content-Type = %q, want video/mp4", got)
+	}
+	if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Fatalf("X-Content-Type-Options = %q, want nosniff", got)
+	}
+	if !bytes.Equal(rec.Body.Bytes(), data) {
+		t.Fatalf("served video body mismatch")
 	}
 }

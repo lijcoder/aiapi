@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -29,7 +30,7 @@ var (
 	ErrFileHostDisabled  = errors.New("file host disabled")
 	ErrFileNotFound      = errors.New("file not found")
 	ErrFileTooLarge      = errors.New("file too large")
-	ErrFileUnsupported   = errors.New("unsupported image type")
+	ErrFileUnsupported   = errors.New("unsupported file type")
 	ErrFileQuotaExceeded = errors.New("file quota exceeded")
 	// ErrFileHostBaseURLMissing 表示未配置 file_host_public_base_url，无法生成可供外部访问的绝对外链。
 	ErrFileHostBaseURLMissing = errors.New("file host public base url not configured")
@@ -39,12 +40,27 @@ const (
 	fileTokenBytes = 16 // 16 字节随机数 → base64url 22 字符
 	fileTokenLen   = 22
 	fileMaxPixels  = 50_000_000 // 单图总像素上限，防解压炸弹
+	fileSniffBytes = 4096       // 视频文件头嗅探读取上限
 )
 
 var defaultAllowedMimes = map[string]bool{
 	"image/png":  true,
 	"image/jpeg": true,
 	"image/gif":  true,
+}
+
+var defaultAllowedVideoMimes = map[string]bool{
+	"video/mp4":       true,
+	"video/webm":      true,
+	"video/quicktime": true,
+}
+
+// mp4Brands 是 ftyp 中可识别为 MP4 视频的常见 brand；HEIC 等其他 ISO BMFF 类型不在其中。
+var mp4Brands = map[string]bool{
+	"isom": true, "iso2": true, "iso3": true, "iso4": true, "iso5": true, "iso6": true,
+	"mp41": true, "mp42": true, "avc1": true, "av01": true, "vp09": true,
+	"hev1": true, "hvc1": true, "M4V ": true, "M4VH": true, "M4VP": true,
+	"dash": true, "f4v ": true, "MSNV": true,
 }
 
 // FileHostService 负责临时图床的校验、落盘、配额与过期清理。
@@ -56,15 +72,16 @@ func NewFileHostService() *FileHostService { return &FileHostService{} }
 
 // fileHostConfig 是从系统配置表解析出的图床上传约束。
 type fileHostConfig struct {
-	enabled     bool
-	ttlHours    int
-	maxSize     int64 // 字节
-	quota       int64 // 字节；0 表示不限制
-	publicBase  string
-	allowedMime map[string]bool
+	enabled          bool
+	ttlHours         int
+	maxSize          int64 // 字节
+	quota            int64 // 字节；0 表示不限制
+	publicBase       string
+	allowedImageMime map[string]bool // 允许的图片 MIME
+	allowedVideoMime map[string]bool // 允许的视频 MIME
 }
 
-// Upload 校验并保存一张图片，返回已写入的文件记录。
+// Upload 校验并保存一个图片或视频文件，返回已写入的文件记录。
 func (s *FileHostService) Upload(ownerID int64, r io.Reader) (*model.File, error) {
 	return s.UploadNamed(ownerID, "", r)
 }
@@ -105,21 +122,17 @@ func (s *FileHostService) UploadNamed(ownerID int64, filename string, r io.Reade
 	}
 	sum := hex.EncodeToString(hasher.Sum(nil))
 
-	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+	media, err := inspectUpload(tmp)
+	if err != nil {
 		return nil, err
 	}
-	imgCfg, format, err := image.DecodeConfig(tmp)
-	if err != nil {
+	if media.video && !cfg.allowedVideoMime[media.mime] {
 		return nil, ErrFileUnsupported
 	}
-	mime, ext, ok := imageFormatMime(format, cfg.allowedMime)
-	if !ok {
+	if !media.video && !cfg.allowedImageMime[media.mime] {
 		return nil, ErrFileUnsupported
 	}
-	if imgCfg.Width <= 0 || imgCfg.Height <= 0 ||
-		int64(imgCfg.Width)*int64(imgCfg.Height) > fileMaxPixels {
-		return nil, ErrFileUnsupported
-	}
+	mime, ext := media.mime, media.ext
 
 	// 内容寻址：同一 sha256 只保留一份物理文件。
 	dst := s.objectPath(sum, ext)
@@ -149,8 +162,8 @@ func (s *FileHostService) UploadNamed(ownerID int64, filename string, r io.Reade
 		Ext:       ext,
 		Mime:      mime,
 		Size:      size,
-		Width:     imgCfg.Width,
-		Height:    imgCfg.Height,
+		Width:     media.width,
+		Height:    media.height,
 		OwnerID:   ownerID,
 		ExpiresAt: time.Now().Add(time.Duration(cfg.ttlHours) * time.Hour),
 	}
@@ -423,11 +436,12 @@ func (s *FileHostService) removeObject(sha, ext string) error {
 func (s *FileHostService) loadConfig() (*fileHostConfig, error) {
 	cache := NewLocalCacheSettingService()
 	cfg := &fileHostConfig{
-		enabled:     cache.GetBool(constant.SettingKeyFileHostEnabled, true),
-		ttlHours:    clampInt(cache.GetInt(constant.SettingKeyFileHostTTLHours, 24), 1, 24*365),
-		allowedMime: defaultAllowedMimes,
+		enabled:          cache.GetBool(constant.SettingKeyFileHostEnabled, true),
+		ttlHours:         clampInt(cache.GetInt(constant.SettingKeyFileHostTTLHours, 24), 1, 24*365),
+		allowedImageMime: defaultAllowedMimes,
+		allowedVideoMime: defaultAllowedVideoMimes,
 	}
-	cfg.maxSize = int64(clampInt(cache.GetInt(constant.SettingKeyFileHostMaxSizeMB, 10), 1, 100)) << 20
+	cfg.maxSize = int64(clampInt(cache.GetInt(constant.SettingKeyFileHostMaxSizeMB, 100), 1, 100)) << 20
 	quotaMB := cache.GetInt(constant.SettingKeyFileHostUserQuotaMB, 1024)
 	if quotaMB <= 0 {
 		cfg.quota = 0
@@ -435,22 +449,104 @@ func (s *FileHostService) loadConfig() (*fileHostConfig, error) {
 		cfg.quota = int64(quotaMB) << 20
 	}
 	cfg.publicBase = strings.TrimSpace(cache.GetString(constant.SettingKeyFileHostPublicBaseURL, ""))
-	if raw := strings.TrimSpace(cache.GetString(constant.SettingKeyFileHostAllowedMimes, "")); raw != "" {
-		var list []string
-		if err := json.Unmarshal([]byte(raw), &list); err == nil && len(list) > 0 {
-			allowed := make(map[string]bool, len(list))
-			for _, m := range list {
-				if m = strings.TrimSpace(m); m != "" {
-					allowed[m] = true
-				}
-			}
-			cfg.allowedMime = allowed
-		}
-	}
+	cfg.allowedImageMime = parseAllowedMimes(cache.GetString(constant.SettingKeyFileHostAllowedMimes, ""), cfg.allowedImageMime)
+	cfg.allowedVideoMime = parseAllowedMimes(cache.GetString(constant.SettingKeyFileHostAllowedVideoMimes, ""), cfg.allowedVideoMime)
 	return cfg, nil
 }
 
-func imageFormatMime(format string, allowed map[string]bool) (mime, ext string, ok bool) {
+// parseAllowedMimes 解析系统配置里的 MIME 数组；缺省或非法时回退默认集合，空数组表示全部禁止。
+func parseAllowedMimes(raw string, fallback map[string]bool) map[string]bool {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return fallback
+	}
+	var list []string
+	if err := json.Unmarshal([]byte(raw), &list); err != nil {
+		return fallback
+	}
+	allowed := make(map[string]bool, len(list))
+	for _, m := range list {
+		if m = strings.TrimSpace(m); m != "" {
+			allowed[m] = true
+		}
+	}
+	return allowed
+}
+
+// uploadMedia 是嗅探后文件的规范化类型信息；视频不解析宽高（保持 0）。
+type uploadMedia struct {
+	mime          string
+	ext           string
+	width, height int
+	video         bool
+}
+
+// inspectUpload 先按图片解码，失败后再按视频容器魔数识别；两者都不匹配时返回 ErrFileUnsupported。
+func inspectUpload(f *os.File) (*uploadMedia, error) {
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	imgCfg, format, imgErr := image.DecodeConfig(f)
+	if imgErr == nil {
+		mime, ext, ok := imageFormatMime(format)
+		if !ok || imgCfg.Width <= 0 || imgCfg.Height <= 0 ||
+			int64(imgCfg.Width)*int64(imgCfg.Height) > fileMaxPixels {
+			return nil, ErrFileUnsupported
+		}
+		return &uploadMedia{mime: mime, ext: ext, width: imgCfg.Width, height: imgCfg.Height}, nil
+	}
+
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	head := make([]byte, fileSniffBytes)
+	n, err := io.ReadFull(f, head)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return nil, err
+	}
+	mime, ext, ok := sniffVideoFormat(head[:n])
+	if !ok {
+		return nil, ErrFileUnsupported
+	}
+	return &uploadMedia{mime: mime, ext: ext, video: true}, nil
+}
+
+// sniffVideoFormat 按容器文件头识别 MP4 / WebM / MOV，不信任文件名与客户端 Content-Type。
+func sniffVideoFormat(head []byte) (mime, ext string, ok bool) {
+	if len(head) >= 4 && head[0] == 0x1A && head[1] == 0x45 && head[2] == 0xDF && head[3] == 0xA3 {
+		return "video/webm", "webm", true
+	}
+	if len(head) < 16 || string(head[4:8]) != "ftyp" {
+		return "", "", false
+	}
+	boxSize := uint64(binary.BigEndian.Uint32(head[:4]))
+	if boxSize < 16 || boxSize%4 != 0 || boxSize > uint64(len(head)) {
+		return "", "", false
+	}
+	isMP4, isMOV := false, false
+	for off := 8; off+4 <= int(boxSize); off += 4 {
+		if off == 12 { // ftyp 的 minor_version 不是 brand
+			continue
+		}
+		brand := string(head[off : off+4])
+		if mp4Brands[brand] {
+			isMP4 = true
+		}
+		if brand == "qt  " {
+			isMOV = true
+		}
+	}
+	switch {
+	case isMP4:
+		return "video/mp4", "mp4", true
+	case isMOV:
+		return "video/quicktime", "mov", true
+	default:
+		return "", "", false
+	}
+}
+
+func imageFormatMime(format string) (mime, ext string, ok bool) {
 	switch format {
 	case "png":
 		mime, ext = "image/png", "png"
@@ -459,9 +555,6 @@ func imageFormatMime(format string, allowed map[string]bool) (mime, ext string, 
 	case "gif":
 		mime, ext = "image/gif", "gif"
 	default:
-		return "", "", false
-	}
-	if !allowed[mime] {
 		return "", "", false
 	}
 	return mime, ext, true

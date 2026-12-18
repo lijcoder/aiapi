@@ -254,7 +254,7 @@ func mapFileUploadError(ctx *types.FileContext, err error) {
 	case errors.Is(err, service.ErrFileTooLarge):
 		setFileErrorCause(ctx, types.CodeBadRequest, "file too large", err)
 	case errors.Is(err, service.ErrFileUnsupported):
-		setFileErrorCause(ctx, types.CodeBadRequest, "unsupported image type", err)
+		setFileErrorCause(ctx, types.CodeBadRequest, "unsupported file type", err)
 	case errors.Is(err, service.ErrFileQuotaExceeded):
 		setFileErrorCause(ctx, types.CodeBadRequest, "storage quota exceeded", err)
 	default:
